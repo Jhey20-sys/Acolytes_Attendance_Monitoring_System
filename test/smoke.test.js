@@ -98,7 +98,8 @@ describe('Smoke: server and pages', () => {
 
 describe('Smoke: admin and leader flow', () => {
   const admin = client(), leader = client();
-  let state, ids = {}, codes = {}, date;
+  let state, ids = {}, codes = {}, date, later;
+  const weekAfter = d => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 7); return x.toISOString().slice(0, 10); };
 
   it('blocks data access without logging in', async () => {
     assert.equal((await admin('GET', '/api/state')).status, 401);
@@ -206,7 +207,7 @@ describe('Smoke: admin and leader flow', () => {
     for (const d of ['2026-02-01', '2026-02-08']) await admin('PATCH', '/api/attendance', { key: `${d}#agusan#m1`, id, value: { s: 'A' } });
     let s = (await admin('GET', '/api/state')).json.servers.find(x => x.id === id);
     assert.equal(s.active, false, `3 absences (incl. today's report) → Inactive; reason: ${s.inactiveReason}`);
-    const later = `${date.slice(0, 4) === '2026' ? '2026-12-06' : date}`;
+    later = weekAfter(date); // after today's report, so it is the latest record
     await admin('PATCH', '/api/attendance', { key: `${later}#agusan#m1`, id, value: { s: 'P' } });
     s = (await admin('GET', '/api/state')).json.servers.find(x => x.id === id);
     assert.equal(s.active, true);
@@ -250,9 +251,9 @@ describe('Smoke: admin and leader flow', () => {
     r = await admin('POST', '/api/logs', { action: 'purge', parish: 'agusan', from: '2026-02-01', to: '2026-02-08' });
     assert.equal(r.json.changed, 2);
     assert.deepEqual(r.json.archiveIndex, {});
-    r = await admin('POST', '/api/logs', { action: 'delete', parish: 'agusan', from: '2026-12-06', to: '2026-12-06' });
+    r = await admin('POST', '/api/logs', { action: 'delete', parish: 'agusan', from: later, to: later });
     assert.equal(r.json.changed, 1);
-    assert.equal(r.json.attendance['2026-12-06#agusan#m1'], undefined);
+    assert.equal(r.json.attendance[`${later}#agusan#m1`], undefined);
     assert.ok(r.json.notifications.some(n => n.kind === 'logs'));
   });
   it('clears only the notifications that were already read', async () => {
@@ -265,6 +266,60 @@ describe('Smoke: admin and leader flow', () => {
     assert.equal((await client()('POST', '/api/logs', { action: 'delete' })).status, 401);
     assert.equal((await leader('POST', '/api/logs', { action: 'delete' })).status, 401);
     assert.equal((await client()('GET', '/api/logs/archive')).status, 401);
+  });
+  it('counts 2 excuses as 1 absence toward Inactive (Absent, Excused, Excused, Absent → Inactive)', async () => {
+    const id = ids['Ana Lim'];
+    const x = new Date(`${date}T00:00:00Z`); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() + 2);
+    const d = n => `${x.toISOString().slice(0, 7)}-${String(n).padStart(2, '0')}`; // after every other mark in this test run
+    const mark = (day, s) => admin('PATCH', '/api/attendance', { key: `${d(day)}#agusan#m1`, id, value: { s } });
+    const status = async () => (await admin('GET', '/api/state')).json.servers.find(x => x.id === id);
+    assert.equal((await admin('GET', '/api/state')).json.settings.excusesPerAbsence, 2, 'default rule');
+    await mark(1, 'A'); await mark(2, 'E'); await mark(3, 'E');
+    assert.equal((await status()).active, true, '1 absence + 2 excuses = 2 counted absences');
+    await mark(4, 'A');
+    const s = await status();
+    assert.equal(s.active, false, '1 + 1 + 1 = 3 counted absences');
+    assert.match(s.inactiveReason, /excuses/);
+    await mark(5, 'P');
+    assert.equal((await status()).active, true, 'Present again → Active');
+  });
+  it('creates a general meeting and marks attendance by name, by QR code, and "the rest absent"', async () => {
+    assert.equal((await admin('POST', '/api/meetings', { date: 'soon' })).status, 400);
+    let r = await admin('POST', '/api/meetings', { date: '2026-12-13', title: 'December General Meeting' });
+    assert.equal(r.status, 200);
+    const mid = r.json.meeting;
+    assert.equal(r.json.meetings.find(m => m.id === mid).title, 'December General Meeting');
+    r = await admin('POST', `/api/meetings/${mid}/mark`, { ids: [ids['Ben Cruz']], s: 'E', reason: 'School exam' });
+    assert.equal(r.json.meetings.find(m => m.id === mid).records[ids['Ben Cruz']].reason, 'School exam');
+    r = await admin('POST', `/api/meetings/${mid}/mark`, { code: `http://x/s/${codes['Ana Lim']}`, s: 'P' });
+    assert.equal(r.json.server.name, 'Ana Lim');
+    assert.equal((await admin('POST', `/api/meetings/${mid}/mark`, { code: 'ZZZZZZZZ', s: 'P' })).status, 404);
+    r = await admin('POST', `/api/meetings/${mid}/mark`, { ids: Object.values(ids), s: 'A', onlyUnmarked: true });
+    const rec = r.json.meetings.find(m => m.id === mid).records;
+    assert.equal(rec[ids['Ana Lim']].s, 'P', 'already marked → left alone');
+    assert.equal(rec[ids['Ben Cruz']].s, 'E');
+    assert.equal(rec[ids['Carl Uy']].s, 'A');
+    assert.equal(r.json.changed, 2);
+  });
+  it('keeps meeting marks out of Mass attendance and the Active / Inactive status', async () => {
+    const s = (await admin('GET', '/api/state')).json;
+    assert.equal(s.servers.find(x => x.id === ids['Carl Uy']).active, true, 'a meeting absence does not make anyone Inactive');
+  });
+  it('edits, clears a mark, and deletes a general meeting', async () => {
+    const mid = (await admin('GET', '/api/state')).json.meetings[0].id;
+    let r = await admin('PATCH', `/api/meetings/${mid}`, { title: 'Renamed', date: '2026-12-20' });
+    assert.deepEqual([r.json.meetings[0].title, r.json.meetings[0].date], ['Renamed', '2026-12-20']);
+    r = await admin('POST', `/api/meetings/${mid}/mark`, { ids: [ids['Carl Uy']], s: null });
+    assert.equal(r.json.meetings[0].records[ids['Carl Uy']], undefined);
+    const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'data', 'db.json'), 'utf8'));
+    assert.equal(saved.meetings[0].title, 'Renamed', 'meetings are saved with the rest of the data');
+    r = await admin('DELETE', `/api/meetings/${mid}`);
+    assert.deepEqual(r.json.meetings, []);
+    assert.equal((await admin('DELETE', `/api/meetings/${mid}`)).status, 404);
+  });
+  it('requires an admin login for general meetings', async () => {
+    assert.equal((await client()('POST', '/api/meetings', { date: '2026-12-13' })).status, 401);
+    assert.equal((await leader('POST', '/api/meetings', { date: '2026-12-13' })).status, 401);
   });
   it('writes everything to the local data file', () => {
     const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'data', 'db.json'), 'utf8'));

@@ -14,6 +14,7 @@ const EXPORTS = `
   pad, ymd, addDays, fmtTime, massName, esc, keyOf, splitKey, toCsv, csvCell,
   parseCsv, parseMassCell, importCsv, shuffleParish, secondMeeting, monthStats,
   scheduleOn, scheduleEntries, DAY_NAMES, ui, logKeys, logFilterLabel, logsPanel, archiveCsv,
+  countedAbsences, excuseRuleText, reportRows, viewReports, viewMeetings, meetingYearStats, meetingSummaryRows, lastMeetingDay,
   get state() { return state; }, set state(v) { state = v; },
 };`;
 

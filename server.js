@@ -52,8 +52,14 @@ function defaultSettings() {
     ],
     allowManualPick: false, // "Multiple choices" — off so servers must bring their QR card
     inactiveAfter: 3,       // consecutive absences before a server becomes inactive
+    excusesPerAbsence: 2,   // this many excuses count as 1 absence (0 = excuses never count)
     meetingDay: 0,          // teams are reshuffled after the 2nd meeting (this weekday) of the month
   };
+}
+
+/** Absences after applying the excuse rule: e.g. 1 absence + 3 excuses (2 per absence) → 2. */
+function countedAbsences(absent, excused, perAbsence) {
+  return absent + (perAbsence > 0 ? Math.floor(excused / perAbsence) : 0);
 }
 
 function normalizeSettings(s) {
@@ -72,6 +78,8 @@ function normalizeSettings(s) {
   }));
   out.allowManualPick = !!out.allowManualPick;
   out.inactiveAfter = Math.max(1, Math.min(20, Number(out.inactiveAfter) || 3));
+  const epa = Number(out.excusesPerAbsence);
+  out.excusesPerAbsence = Number.isFinite(epa) ? Math.max(0, Math.min(10, Math.round(epa))) : def.excusesPerAbsence;
   out.meetingDay = Math.max(0, Math.min(6, Number(out.meetingDay) || 0));
   return out;
 }
@@ -94,8 +102,24 @@ function freshDb() {
     attendance: {},  // { 'YYYY-MM-DD#parishId#massIndex': { serverId: record } }
     submissions: {}, // { massKey: { by, at, present, excused, absent, pending } }
     archive: { attendance: {}, submissions: {}, archivedAt: {} }, // archived Mass logs (kept, but out of reports)
+    meetings: [],    // general meetings: [ { id, date, title, notes, created, by, records: { serverId: record } } ]
     notifications: [],
   };
+}
+
+/** Make sure a list of general meetings has the expected shape. */
+function cleanMeetings(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(m => m && m.id && /^\d{4}-\d{2}-\d{2}$/.test(m.date || '')).map(m => ({
+    id: String(m.id).slice(0, 40),
+    date: m.date,
+    title: String(m.title || 'General Meeting').trim().slice(0, 100) || 'General Meeting',
+    notes: String(m.notes || '').slice(0, 1000),
+    created: m.created || new Date().toISOString(),
+    by: String(m.by || '').slice(0, 40),
+    records: Object.fromEntries(Object.entries(m.records && typeof m.records === 'object' ? m.records : {})
+      .filter(([, r]) => r && ['P', 'A', 'E'].includes(r.s))),
+  }));
 }
 
 /** Make sure an archive object has the expected shape. */
@@ -140,6 +164,7 @@ function hydrate(raw) {
   db.settings = normalizeSettings(raw.servers ? raw.settings : null);
   if (!Array.isArray(db.leaders)) db.leaders = [];
   db.archive = cleanArchive(raw.archive);
+  db.meetings = cleanMeetings(raw.meetings);
   const now = Date.now();
   for (const [t, s] of Object.entries(db.sessions)) if (s.exp < now) delete db.sessions[t];
   return db;
@@ -347,19 +372,30 @@ function recordsOf(id) {
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.at || '').localeCompare(b.at || ''));
 }
 
-/** Re-check one server after their attendance changed. Returns true if their status changed. */
+/**
+ * Re-check one server after their attendance changed. Returns true if their status changed.
+ * Inactive: since the last Present, absences + (excuses ÷ excusesPerAbsence, rounded down) reach inactiveAfter.
+ * E.g. with 3 and 2: A A A, or A A E E, or E E E E E E. Active again when the latest non-excuse mark is Present.
+ */
 function updateStatus(id) {
   const s = serverById(id);
   if (!s) return false;
-  const recs = recordsOf(id).filter(r => r.date >= (s.since || '') && r.s !== 'E'); // excused doesn't count either way
+  const all = recordsOf(id).filter(r => r.date >= (s.since || ''));
+  const recs = all.filter(r => r.s !== 'E');
   const last = recs[recs.length - 1];
   const n = db.settings.inactiveAfter;
   if (s.active) {
-    const tail = recs.slice(-n);
-    if (tail.length >= n && tail.every(r => r.s === 'A')) {
+    const lastP = all.map(r => r.s).lastIndexOf('P');
+    const tail = all.slice(lastP + 1);
+    const a = tail.filter(r => r.s === 'A').length;
+    const e = tail.filter(r => r.s === 'E').length;
+    const counted = countedAbsences(a, e, db.settings.excusesPerAbsence);
+    if (tail.length && counted >= n) {
+      const fromExcuses = counted - a;
+      const how = fromExcuses ? `${a} absence(s) + ${e} excuses (= ${fromExcuses} absence${fromExcuses > 1 ? 's' : ''})` : `${n} absences`;
       s.active = false;
-      s.inactiveReason = `${n} absences in a row (last: ${last.date})`;
-      notify('inactive', `${s.name} is now Inactive — ${n} absences in a row.`, { server: id });
+      s.inactiveReason = `${how} in a row (last: ${tail[tail.length - 1].date})`;
+      notify('inactive', `${s.name} is now Inactive — ${how} in a row.`, { server: id });
       db.version++;
       return true;
     }
@@ -529,7 +565,7 @@ app.delete('/api/leaders/:username', requireAdmin, (req, res) => {
 /* ----- Ministry data (admin) ----- */
 const snapshot = () => ({
   version: db.version, servers: db.servers, settings: db.settings, schedules: db.schedules,
-  attendance: db.attendance, submissions: db.submissions, notifications: db.notifications,
+  attendance: db.attendance, submissions: db.submissions, notifications: db.notifications, meetings: db.meetings,
   leaders: db.leaders.map(publicLeader), today: todayStr(),
   // Only an index of the archive (Mass log key → number of marks); the records themselves come from GET /api/logs/archive.
   archiveIndex: Object.fromEntries(Object.keys({ ...db.archive.attendance, ...db.archive.submissions })
@@ -566,9 +602,79 @@ app.put('/api/import', requireAdmin, (req, res) => {
   db.attendance = b.attendance && typeof b.attendance === 'object' ? b.attendance : {};
   db.submissions = b.submissions && typeof b.submissions === 'object' ? b.submissions : {};
   db.archive = cleanArchive(b.archive);
+  db.meetings = cleanMeetings(b.meetings);
   db.version++;
   persist();
   res.json(snapshot());
+});
+
+/* ----- General meetings (whole ministry, all parishes) ----- */
+const meetingById = id => db.meetings.find(m => m.id === id);
+
+app.post('/api/meetings', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  if (!isDate(b.date)) return res.status(400).json({ error: 'Choose the date of the meeting.' });
+  const m = {
+    id: crypto.randomBytes(6).toString('hex'), date: b.date,
+    title: String(b.title || '').trim().slice(0, 100) || 'General Meeting',
+    notes: '', created: new Date().toISOString(), by: req.admin, records: {},
+  };
+  db.meetings.push(m);
+  persist();
+  res.json({ ...snapshot(), meeting: m.id });
+});
+
+app.patch('/api/meetings/:id', requireAdmin, (req, res) => {
+  const m = meetingById(req.params.id);
+  if (!m) return res.status(404).json({ error: 'That meeting no longer exists.' });
+  const b = req.body || {};
+  if (b.date !== undefined) { if (!isDate(b.date)) return res.status(400).json({ error: 'Bad date.' }); m.date = b.date; }
+  if (b.title !== undefined) m.title = String(b.title).trim().slice(0, 100) || 'General Meeting';
+  if (b.notes !== undefined) m.notes = String(b.notes).slice(0, 1000);
+  persist();
+  res.json(snapshot());
+});
+
+app.delete('/api/meetings/:id', requireAdmin, (req, res) => {
+  const m = meetingById(req.params.id);
+  if (!m) return res.status(404).json({ error: 'That meeting no longer exists.' });
+  db.meetings = db.meetings.filter(x => x !== m);
+  notify('logs', `${req.admin} deleted the meeting "${m.title}" (${m.date}).`);
+  persist();
+  res.json(snapshot());
+});
+
+/**
+ * Mark servers at a meeting. body: { ids: [...] } or { code } (QR card), and s: 'P'|'A'|'E' or null to clear.
+ * With onlyUnmarked, servers that already have a mark are left alone ("mark the rest absent").
+ */
+app.post('/api/meetings/:id/mark', requireAdmin, (req, res) => {
+  const m = meetingById(req.params.id);
+  if (!m) return res.status(404).json({ error: 'That meeting no longer exists.' });
+  const b = req.body || {};
+  const s = b.s === null || b.s === undefined ? null : String(b.s);
+  if (s !== null && !['P', 'A', 'E'].includes(s)) return res.status(400).json({ error: 'Bad mark.' });
+  let ids;
+  if (b.code) {
+    const code = String(b.code).trim().replace(/^.*\/s\//, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const found = db.servers.find(x => x.code === code);
+    if (!found) return res.status(404).json({ error: 'This QR code is not registered.' });
+    ids = [found.id];
+  } else {
+    ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(id => serverById(id));
+    if (!ids.length) return res.status(400).json({ error: 'No servers chosen.' });
+  }
+  const now = new Date().toISOString();
+  let changed = 0;
+  for (const id of ids) {
+    if (b.onlyUnmarked && m.records[id]) continue;
+    if (s === null) { if (m.records[id]) { delete m.records[id]; changed++; } continue; }
+    m.records[id] = { s, at: now, by: req.admin, via: b.code ? 'qr' : 'admin' };
+    if (s === 'E' && b.reason) m.records[id].reason = String(b.reason).slice(0, 300);
+    changed++;
+  }
+  persist();
+  res.json({ ...snapshot(), changed, server: b.code ? publicServer(serverById(ids[0])) : undefined });
 });
 
 /* ----- Attendance logs: archive, delete, restore ----- */
@@ -836,6 +942,7 @@ app.post('/api/leader/excuse', requireLeader, (req, res) => {
   if (rec[s.id] && rec[s.id].s === 'P') return res.status(400).json({ error: `${s.name} is already marked Present.` });
   const type = date > todayStr() || b.type === 'before' ? 'before' : 'onday';
   rec[s.id] = { s: 'E', reason: reason.slice(0, 300), excuseType: type, at: new Date().toISOString(), via: 'leader', by: l.username };
+  updateStatus(s.id); // excuses count toward Inactive (see excusesPerAbsence)
   persist();
   res.json({ view: leaderView(l, date) });
 });

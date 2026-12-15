@@ -201,6 +201,7 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: max(0px, c
 .tag.qr { background: var(--ok-bg); color: var(--ok); }
 
 /* ---------- v3 additions ---------- */
+.badge[hidden] { display: none; }
 .badge { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--bad); color: #fff; font-size: .72rem; font-weight: 700; line-height: 18px; text-align: center; margin-left: 4px; }
 .stat.ok b { color: var(--ok); }
 .stat.bad b { color: var(--bad); }

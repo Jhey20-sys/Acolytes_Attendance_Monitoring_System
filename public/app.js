@@ -52,6 +52,7 @@ const ui = {
   attParish: null, attDate: todayStr(),
   logsOpen: false, logParish: null, logFrom: '', logTo: '',
   repMonth: thisMonth(), repParish: '', repSort: 'name',
+  meetId: null, meetParish: '', meetSearch: '', meetYear: todayStr().slice(0, 4),
   info: null, admins: null, appQr: null,
 };
 
@@ -139,6 +140,14 @@ function monthStats(month) {
     }
   }
   return { tot, per };
+}
+
+/* Excuse rule: every N excuses count as 1 absence (Settings → Rules; 0 = excuses never count). */
+const excuseRate = () => { const k = Number(state.settings.excusesPerAbsence); return Number.isFinite(k) ? k : 2; };
+const countedAbsences = (a, e) => a + (excuseRate() > 0 ? Math.floor(e / excuseRate()) : 0);
+function excuseRuleText() {
+  const k = excuseRate();
+  return k > 0 ? `${k === 1 ? 'every excuse counts' : `every ${k} excuses count`} as 1 absence` : 'excuses never count as absences';
 }
 
 /** The date of the 2nd meeting (e.g. 2nd Sunday) of a month. */
@@ -252,7 +261,7 @@ function render() {
   const pend = pendingList().length;
   const badge = document.getElementById('pendingBadge');
   badge.hidden = !pend; badge.textContent = pend;
-  const views = { dashboard: viewDashboard, roster: viewRoster, schedule: viewSchedule, attendance: viewAttendance, approvals: viewApprovals, reports: viewReports, settings: viewSettings };
+  const views = { dashboard: viewDashboard, roster: viewRoster, schedule: viewSchedule, attendance: viewAttendance, meetings: viewMeetings, approvals: viewApprovals, reports: viewReports, settings: viewSettings };
   const view = document.getElementById('view');
   const entering = ui.tab !== shownTab;
   shownTab = ui.tab;
@@ -368,7 +377,7 @@ function viewRoster() {
   return `
     <div class="section-head">
       <div><h2>Roster</h2><div class="muted small">${state.servers.length} servers · ${active} active · ${state.servers.length - active} inactive.
-        Status changes automatically: ${state.settings.inactiveAfter} absences in a row → Inactive; scanned again → Active.</div></div>
+        Status changes automatically: ${state.settings.inactiveAfter} absences in a row → Inactive (${esc(excuseRuleText())}); scanned again → Active.</div></div>
       <div class="row">
         <button data-action="print-qr" ${list.length ? '' : 'disabled'}>🖨 Print QR cards (${list.length})</button>
         <button data-action="export-roster">⬇ Export CSV</button>
@@ -694,6 +703,125 @@ function attRow(key, id, r, notOnTeam) {
   </div>`;
 }
 
+/* ----- General meetings (whole ministry; kept apart from Mass attendance) ----- */
+const meetingsSorted = () => [...(state.meetings || [])].sort((a, b) => b.date.localeCompare(a.date) || b.created.localeCompare(a.created));
+const meetingById = id => (state.meetings || []).find(m => m.id === id);
+
+/** The latest meeting day (Settings → Rules) on or before today: the usual date for a new meeting. */
+function lastMeetingDay() {
+  let d = todayStr();
+  while (parse(d).getDay() !== Number(state.settings.meetingDay || 0)) d = addDays(d, -1);
+  return d;
+}
+function meetingCounts(m) {
+  const c = { P: 0, A: 0, E: 0 };
+  Object.values(m.records).forEach(r => { if (r.s in c) c[r.s]++; });
+  return c;
+}
+/** Who is listed at a meeting: every active server, plus anyone already marked (e.g. now inactive). */
+function meetingServers(m) {
+  return sortedServers(state.servers.filter(s => s.active || m.records[s.id]));
+}
+/** Per-server meeting totals for a year ('YYYY'). */
+function meetingYearStats(year) {
+  const held = (state.meetings || []).filter(m => m.date.startsWith(year));
+  const per = {};
+  held.forEach(m => Object.entries(m.records).forEach(([id, r]) => {
+    const p = per[id] || (per[id] = { P: 0, A: 0, E: 0 });
+    if (r.s in p) p[r.s]++;
+  }));
+  return { held, per };
+}
+function meetingSummaryRows(year) {
+  const { per } = meetingYearStats(year);
+  return state.servers.filter(s => (s.active || per[s.id]) && (!ui.meetParish || s.parish === ui.meetParish))
+    .map(s => { const c = per[s.id] || { P: 0, A: 0, E: 0 }; return { s, ...c, C: countedAbsences(c.A, c.E) }; })
+    .sort((a, b) => b.C - a.C || a.s.name.localeCompare(b.s.name));
+}
+
+function viewMeetings() {
+  const list = meetingsSorted();
+  const m = list.find(x => x.id === ui.meetId) || list[0] || null;
+  ui.meetId = m ? m.id : null;
+  return `
+    <div class="print-only"><h2>${esc(state.settings.ministry)} — ${m ? `${esc(m.title)}, ${longDate(m.date)}` : 'General Meetings'}</h2></div>
+    <div class="section-head no-print">
+      <div><h2>General Meetings</h2><div class="muted small">Attendance at the ministry's general meetings (all parishes and chapels). Kept apart from Mass attendance, so it doesn't change anyone's Active / Inactive status. Rule: ${esc(excuseRuleText())}.</div></div>
+    </div>
+    <form class="card row no-print" data-form="add-meeting" style="align-items:flex-end; margin-bottom:14px">
+      <div><label for="mtDate">Meeting date</label><input id="mtDate" name="date" type="date" value="${lastMeetingDay()}" required></div>
+      <div style="flex:1; min-width:180px"><label for="mtTitle">Title</label><input id="mtTitle" name="title" value="General Meeting" style="width:100%"></div>
+      <button class="primary" type="submit">➕ New meeting</button>
+      ${list.length ? `<div><label for="mtPick">Showing</label><select id="mtPick" data-action="meet-pick">${list.map(x => `<option value="${x.id}" ${x === m ? 'selected' : ''}>${esc(niceDate(x.date))} — ${esc(x.title)}</option>`).join('')}</select></div>` : ''}
+    </form>
+    ${m ? meetingCard(m) : '<div class="card empty">No general meetings yet. Create one above, then mark who came.</div>'}
+    ${meetingSummary()}`;
+}
+
+function meetingCard(m) {
+  const c = meetingCounts(m);
+  const everyone = meetingServers(m);
+  const q = ui.meetSearch.trim().toLowerCase();
+  const rows = everyone.filter(s => (!ui.meetParish || s.parish === ui.meetParish) && (!q || s.name.toLowerCase().includes(q)));
+  const unmarked = everyone.filter(s => !m.records[s.id]).length;
+  const rest = rows.filter(s => !m.records[s.id]).map(s => s.id);
+  return `<div class="card stack" style="margin-bottom:14px">
+    <div class="row spread">
+      <div><h3 style="margin:0">${esc(m.title)}</h3><div class="muted small">${longDate(m.date)}${m.by ? ` · created by ${esc(m.by)}` : ''}</div></div>
+      <div class="row no-print">
+        <button class="sm" data-action="meet-edit">Rename / change date</button>
+        <button class="sm" data-action="meet-csv">⬇ CSV</button>
+        <button class="sm" data-action="print">🖨 Print</button>
+        <button class="sm danger" data-action="meet-del">Delete meeting</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat ok"><b>${c.P}</b><span>Present</span></div>
+      <div class="stat bad"><b>${c.A}</b><span>Absent</span></div>
+      <div class="stat"><b>${c.E}</b><span>Excused</span></div>
+      <div class="stat ${unmarked ? 'warn' : ''}"><b>${unmarked}</b><span>Not marked yet</span></div>
+    </div>
+    <form class="row no-print" data-form="meet-code">
+      <input name="code" placeholder="Type or scan a QR card code, e.g. AB12CD34" autocomplete="off" autocapitalize="characters" style="flex:1; min-width:200px" aria-label="QR card code">
+      <button type="submit">✔ Mark present</button>
+    </form>
+    <div class="row no-print">
+      <input type="search" placeholder="Search name…" value="${esc(ui.meetSearch)}" data-action="meet-search" style="flex:2; min-width:140px" aria-label="Search">
+      <select data-action="meet-parish" aria-label="Parish filter">${parishOptions(ui.meetParish, 'All parishes')}</select>
+      <button class="sm" data-action="meet-rest" data-ids="${rest.join(',')}" ${rest.length ? '' : 'disabled'}>Mark the rest absent (${rest.length})</button>
+    </div>
+    <div>${rows.length ? rows.map(s => meetRow(m, s)).join('') : `<p class="muted small">${state.servers.length ? 'No servers match.' : 'No servers yet. Add them in Roster.'}</p>`}</div>
+  </div>`;
+}
+
+function meetRow(m, s) {
+  const r = m.records[s.id];
+  return `<div class="att-row">
+    <span class="att-name">${esc(s.name)} <span class="muted small">${esc(parishName(s.parish))} · ${esc(s.role || '')}</span>${s.active ? '' : '<span class="tag">inactive</span>'}${r?.via === 'qr' ? '<span class="tag qr">QR</span>' : ''}
+      ${r?.reason ? `<div class="muted small">“${esc(r.reason)}”</div>` : ''}</span>
+    <span class="seg">${Object.keys(STATUS).map(k => `<button class="${k} ${r?.s === k ? 'on' : ''}" title="${STATUS[k]}" data-action="meet-mark" data-id="${s.id}" data-s="${k}">${k}</button>`).join('')}</span>
+  </div>`;
+}
+
+function meetingSummary() {
+  const y = ui.meetYear;
+  const { held } = meetingYearStats(y);
+  const rows = meetingSummaryRows(y);
+  const years = [...new Set([todayStr().slice(0, 4), ...(state.meetings || []).map(m => m.date.slice(0, 4))])].sort().reverse();
+  return `<div class="card">
+    <div class="row spread"><h3>Meeting attendance · ${esc(y)}${ui.meetParish ? ` · ${esc(parishName(ui.meetParish))}` : ''}</h3>
+      <div class="row no-print">
+        <select data-action="meet-year" aria-label="Year">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select>
+        <button class="sm" data-action="meet-sum-csv" ${rows.length ? '' : 'disabled'}>⬇ CSV</button>
+      </div></div>
+    <p class="muted small">${held.length} meeting(s) held in ${esc(y)}. <b>Counted absences</b> = absences + 1 for ${excuseRate() > 0 ? `every ${excuseRate()} excuse${excuseRate() > 1 ? 's' : ''}` : 'no excuses (rule is off)'}. Most counted absences first.</p>
+    ${held.length && rows.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Parish / Chapel</th><th>Role</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Excused</th><th class="num">Counted absences</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${esc(r.s.name)}</td><td>${esc(parishName(r.s.parish))}</td><td>${esc(r.s.role)}</td><td class="num">${r.P}</td><td class="num">${r.A}</td><td class="num">${r.E}</td><td class="num"><b>${r.C}</b></td></tr>`).join('')}</tbody>
+    </table></div>` : ''}
+  </div>`;
+}
+
 /* ----- Approvals ----- */
 function viewApprovals() {
   const list = pendingList();
@@ -716,7 +844,7 @@ function reportRows(month) {
   const { per } = monthStats(month);
   return state.servers.map(s => {
     const c = per[s.id] || { P: 0, A: 0, E: 0 };
-    return { s, P: c.P, A: c.A, E: c.E };
+    return { s, P: c.P, A: c.A, E: c.E, C: countedAbsences(c.A, c.E) };
   });
 }
 function sortRows(rows) {
@@ -724,12 +852,12 @@ function sortRows(rows) {
 }
 
 function reportTable(title, rows) {
-  const t = rows.reduce((x, r) => ({ P: x.P + r.P, A: x.A + r.A, E: x.E + r.E }), { P: 0, A: 0, E: 0 });
+  const t = rows.reduce((x, r) => ({ P: x.P + r.P, A: x.A + r.A, E: x.E + r.E, C: x.C + r.C }), { P: 0, A: 0, E: 0, C: 0 });
   return `<h4>${title} (${rows.length})</h4>
     ${rows.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>Name</th><th>Parish / Chapel</th><th>Role in ministry</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Excuses</th></tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${esc(r.s.name)}</td><td>${esc(parishName(r.s.parish))}</td><td>${esc(r.s.role)}</td><td class="num">${r.P}</td><td class="num">${r.A}</td><td class="num">${r.E}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><th colspan="3">Total</th><th class="num">${t.P}</th><th class="num">${t.A}</th><th class="num">${t.E}</th></tr></tfoot>
+      <thead><tr><th>Name</th><th>Parish / Chapel</th><th>Role in ministry</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Excuses</th><th class="num" title="Absences, where ${esc(excuseRuleText())}">Counted absences</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${esc(r.s.name)}</td><td>${esc(parishName(r.s.parish))}</td><td>${esc(r.s.role)}</td><td class="num">${r.P}</td><td class="num">${r.A}</td><td class="num">${r.E}</td><td class="num"><b>${r.C}</b></td></tr>`).join('')}</tbody>
+      <tfoot><tr><th colspan="3">Total</th><th class="num">${t.P}</th><th class="num">${t.A}</th><th class="num">${t.E}</th><th class="num">${t.C}</th></tr></tfoot>
     </table></div>` : '<p class="muted small">None.</p>'}`;
 }
 
@@ -740,7 +868,8 @@ function viewReports() {
   return `
     <div class="print-only"><h2>${esc(state.settings.ministry)} — Monthly Report</h2><p>${monthLabel(m)}</p></div>
     <div class="section-head no-print">
-      <div><h2>Monthly Reports</h2><div class="muted small">Summary of active &amp; inactive servers per parish. For big occasions, sort by “Most present” to choose servers.</div></div>
+      <div><h2>Monthly Reports</h2><div class="muted small">Summary of active &amp; inactive servers per parish. For big occasions, sort by “Most present” to choose servers.
+        <b>Counted absences</b>: ${esc(excuseRuleText())}.</div></div>
       <div class="row">
         <input type="month" value="${m}" data-action="rep-month" aria-label="Month">
         <select data-action="rep-parish" aria-label="Parish">${parishOptions(ui.repParish, 'All parishes')}</select>
@@ -810,6 +939,7 @@ function viewSettings() {
           Allow leaders to choose servers from a list (“multiple choices”) instead of scanning. <span class="muted">Leave OFF so servers must bring their QR card.</span></label>
         <div class="row" style="align-items:flex-end">
           <div><label for="inAfter">Absences in a row before Inactive</label><input id="inAfter" type="number" min="1" max="20" value="${st.inactiveAfter}" data-action="inactive-after" style="width:110px"></div>
+          <div><label for="exPer">Excuses that count as 1 absence (0 = never)</label><input id="exPer" type="number" min="0" max="10" value="${excuseRate()}" data-action="excuses-per-absence" style="width:110px"></div>
           <div><label for="meetDay">Meeting day (shuffle after the 2nd one each month)</label><select id="meetDay" data-action="meeting-day">${DAY_NAMES.map((d, i) => `<option value="${i}" ${i === Number(st.meetingDay) ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
           <div><label for="tz">Time zone</label><input id="tz" value="${esc(st.timezone || '')}" data-action="tz" placeholder="Asia/Manila" style="width:170px"></div>
         </div>
@@ -1092,7 +1222,7 @@ function startPolling() {
     try {
       const s = await api('GET', '/api/state');
       if (saveTimer || !state) return;
-      const changed = s.version !== state.version || JSON.stringify(s.attendance) !== JSON.stringify(state.attendance) || s.notifications.length !== state.notifications.length || JSON.stringify(s.leaders) !== JSON.stringify(state.leaders);
+      const changed = s.version !== state.version || JSON.stringify(s.attendance) !== JSON.stringify(state.attendance) || s.notifications.length !== state.notifications.length || JSON.stringify(s.leaders) !== JSON.stringify(state.leaders) || JSON.stringify(s.meetings) !== JSON.stringify(state.meetings);
       if (!changed) return;
       state = s;
       const typing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
@@ -1269,12 +1399,65 @@ document.addEventListener('click', async e => {
       break;
     }
 
+    /* general meetings */
+    case 'meet-mark': {
+      const m = meetingById(ui.meetId);
+      if (!m) return;
+      const { id, s } = el.dataset;
+      const cur = m.records[id]?.s;
+      let reason;
+      if (s === 'E' && cur !== 'E') {
+        reason = prompt(`Reason for ${nameOf(id)}'s excuse (optional):`, '');
+        if (reason === null) return; // cancelled
+      }
+      try { applySnapshot(await api('POST', `/api/meetings/${m.id}/mark`, { ids: [id], s: cur === s ? null : s, reason })); } catch (err) { toast(err.message); }
+      return;
+    }
+    case 'meet-rest': {
+      const m = meetingById(ui.meetId);
+      const ids = (el.dataset.ids || '').split(',').filter(Boolean);
+      if (!m || !ids.length) return;
+      if (!confirm(`Mark ${ids.length} server(s) who are not marked yet as Absent from "${m.title}"?`)) return;
+      try { applySnapshot(await api('POST', `/api/meetings/${m.id}/mark`, { ids, s: 'A', onlyUnmarked: true })); } catch (err) { toast(err.message); }
+      return;
+    }
+    case 'meet-edit': {
+      const m = meetingById(ui.meetId);
+      if (!m) return;
+      const title = prompt('Meeting title:', m.title);
+      if (title === null) return;
+      const date = prompt('Meeting date (YYYY-MM-DD):', m.date);
+      if (date === null) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) return toast('Write the date like 2026-12-13.');
+      try { applySnapshot(await api('PATCH', `/api/meetings/${m.id}`, { title, date: date.trim() })); } catch (err) { toast(err.message); }
+      return;
+    }
+    case 'meet-del': {
+      const m = meetingById(ui.meetId);
+      if (!m) return;
+      const n = Object.keys(m.records).length;
+      if (!confirm(`Delete "${m.title}" (${niceDate(m.date)})${n ? ` and its ${n} attendance mark(s)` : ''}? This cannot be undone.`)) return;
+      try { ui.meetId = null; applySnapshot(await api('DELETE', `/api/meetings/${m.id}`)); toast('Meeting deleted.'); } catch (err) { toast(err.message); }
+      return;
+    }
+    case 'meet-csv': {
+      const m = meetingById(ui.meetId);
+      if (!m) return;
+      download(`meeting-${m.date}.csv`, toCsv([['Meeting', 'Date', 'Name', 'Parish / Chapel', 'Role', 'Mark', 'Reason'],
+        ...meetingServers(m).map(s => { const r = m.records[s.id]; return [m.title, m.date, s.name, parishName(s.parish), s.role, r ? STATUS[r.s] : 'Not marked', r?.reason || '']; })]), 'text/csv');
+      return;
+    }
+    case 'meet-sum-csv':
+      download(`meeting-attendance-${ui.meetYear}.csv`, toCsv([['Year', 'Name', 'Parish / Chapel', 'Role', 'Status', 'Present', 'Absent', 'Excused', 'Counted absences'],
+        ...meetingSummaryRows(ui.meetYear).map(r => [ui.meetYear, r.s.name, parishName(r.s.parish), r.s.role, r.s.active ? 'Active' : 'Inactive', r.P, r.A, r.E, r.C])]), 'text/csv');
+      return;
+
     /* reports */
     case 'export-report': {
       const rows = reportRows(ui.repMonth).filter(r => !ui.repParish || r.s.parish === ui.repParish);
-      download(`monthly-report-${ui.repMonth}.csv`, toCsv([['Month', 'Parish / Chapel', 'Status', 'Name', 'Role in ministry', 'Present', 'Absent', 'Excuses'],
+      download(`monthly-report-${ui.repMonth}.csv`, toCsv([['Month', 'Parish / Chapel', 'Status', 'Name', 'Role in ministry', 'Present', 'Absent', 'Excuses', 'Counted absences'],
         ...sortRows(rows).sort((a, b) => parishName(a.s.parish).localeCompare(parishName(b.s.parish)) || (b.s.active - a.s.active))
-          .map(r => [monthLabel(ui.repMonth), parishName(r.s.parish), r.s.active ? 'Active' : 'Inactive', r.s.name, r.s.role, r.P, r.A, r.E])]), 'text/csv');
+          .map(r => [monthLabel(ui.repMonth), parishName(r.s.parish), r.s.active ? 'Active' : 'Inactive', r.s.name, r.s.role, r.P, r.A, r.E, r.C])]), 'text/csv');
       return;
     }
 
@@ -1328,14 +1511,14 @@ document.addEventListener('click', async e => {
       loadSettingsExtras();
       return;
     case 'export-json': {
-      const { servers, settings, schedules, attendance, submissions } = state;
+      const { servers, settings, schedules, attendance, submissions, meetings } = state;
       let archive;
       try { archive = await api('GET', '/api/logs/archive'); } catch (err) { return toast(`Backup not made: ${err.message}`); }
-      download(`altar-servers-backup-${todayStr()}.json`, JSON.stringify({ servers, settings, schedules, attendance, submissions, archive }, null, 2), 'application/json');
+      download(`altar-servers-backup-${todayStr()}.json`, JSON.stringify({ servers, settings, schedules, attendance, submissions, archive, meetings }, null, 2), 'application/json');
       return;
     }
     case 'reset':
-      if (!confirm('Erase ALL servers, schedules and attendance? Accounts and parishes are kept. This cannot be undone.')) return;
+      if (!confirm('Erase ALL servers, schedules, attendance and general meetings? Accounts and parishes are kept. This cannot be undone.')) return;
       if (!confirm('Are you really sure? Export a backup first if unsure.')) return;
       return serverCall('PUT', '/api/import', { servers: [], settings: state.settings, schedules: {}, attendance: {}, submissions: {} });
     default: return;
@@ -1391,6 +1574,15 @@ document.addEventListener('change', e => {
     case 'mass-time': { const m = parishById(el.dataset.p).masses.find(x => x.id === el.dataset.m); if (el.value) m.time = el.value; save(); return; }
     case 'manual-pick': st.allowManualPick = el.checked; save(); toast(el.checked ? 'Leaders can now choose names from a list.' : 'Leaders must scan QR cards.'); return;
     case 'inactive-after': st.inactiveAfter = Math.max(1, Math.min(20, Number(el.value) || 3)); save(); return;
+    case 'excuses-per-absence': {
+      const k = Number(el.value);
+      st.excusesPerAbsence = Number.isFinite(k) && el.value !== '' ? Math.max(0, Math.min(10, Math.round(k))) : 2;
+      save(); toast(`Saved: ${excuseRuleText()}.`);
+      break;
+    }
+    case 'meet-pick': ui.meetId = el.value; break;
+    case 'meet-parish': ui.meetParish = el.value; break;
+    case 'meet-year': ui.meetYear = el.value; break;
     case 'meeting-day': st.meetingDay = Number(el.value); save(); return;
     case 'tz': {
       const tz = el.value.trim();
@@ -1420,11 +1612,12 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('input', e => {
-  if (e.target.dataset.action !== 'search') return;
-  ui.search = e.target.value;
+  const action = e.target.dataset.action;
+  if (action !== 'search' && action !== 'meet-search') return;
+  if (action === 'search') ui.search = e.target.value; else ui.meetSearch = e.target.value;
   const pos = e.target.selectionStart;
   render();
-  const box = document.querySelector('[data-action="search"]');
+  const box = document.querySelector(`[data-action="${action}"]`);
   box.focus(); box.setSelectionRange(pos, pos);
 });
 
@@ -1453,6 +1646,32 @@ document.addEventListener('submit', async e => {
   if (kind === 'change-pw') {
     try { await api('POST', '/api/me/password', { current: fd.get('current'), password: fd.get('password') }); form.reset(); toast('Password changed.'); }
     catch (err) { toast(err.message); }
+    return;
+  }
+  if (kind === 'add-meeting') {
+    const date = fd.get('date');
+    const title = String(fd.get('title') || '').trim() || 'General Meeting';
+    const same = (state.meetings || []).find(m => m.date === date && m.title.toLowerCase() === title.toLowerCase());
+    if (same) { ui.meetId = same.id; render(); return toast(`"${title}" on ${niceDate(date)} already exists — showing it.`); }
+    try {
+      const r = await api('POST', '/api/meetings', { date, title });
+      ui.meetId = r.meeting; ui.meetSearch = '';
+      applySnapshot(r);
+      toast(`${title} (${niceDate(date)}) created. Mark who came.`);
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  if (kind === 'meet-code') {
+    const input = form.querySelector('input[name=code]');
+    const code = String(fd.get('code') || '').trim();
+    if (!code || !ui.meetId) return;
+    try {
+      const r = await api('POST', `/api/meetings/${ui.meetId}/mark`, { code, s: 'P' });
+      applySnapshot(r);
+      toast(`✔ ${r.server?.name || 'Server'} — Present`);
+    } catch (err) { toast(err.message); }
+    const box = document.querySelector('form[data-form="meet-code"] input[name=code]') || input;
+    box.value = ''; box.focus(); // ready for the next card (handheld scanners type the code + Enter)
     return;
   }
   if (kind === 'add-leader') {

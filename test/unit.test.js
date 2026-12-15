@@ -268,3 +268,74 @@ describe('Monthly statistics', () => {
     assert.equal(per.d, undefined);
   });
 });
+
+describe('Excuse rule (2 excuses = 1 absence)', () => {
+  it('counts every 2 excuses as 1 absence by default, rounding down', () => {
+    const { app } = fresh();
+    assert.equal(app.countedAbsences(0, 1), 0);
+    assert.equal(app.countedAbsences(0, 2), 1);
+    assert.equal(app.countedAbsences(1, 3), 2);
+    assert.equal(app.countedAbsences(2, 5), 4);
+    assert.match(app.excuseRuleText(), /every 2 excuses count as 1 absence/);
+  });
+  it('follows the setting, and 0 turns the rule off', () => {
+    const { app } = fresh();
+    app.state.settings.excusesPerAbsence = 3;
+    assert.equal(app.countedAbsences(1, 6), 3);
+    app.state.settings.excusesPerAbsence = 0;
+    assert.equal(app.countedAbsences(1, 6), 1);
+    assert.match(app.excuseRuleText(), /never count/);
+  });
+  it('adds a "Counted absences" column to the monthly report', () => {
+    const { app } = fresh();
+    app.state.servers = [{ id: 'a', name: 'Ana', parish: 'agusan', role: 'Juniors', active: true }];
+    app.state.attendance = {
+      '2026-11-01#agusan#m1': { a: { s: 'E' } }, '2026-11-08#agusan#m1': { a: { s: 'E' } },
+      '2026-11-15#agusan#m1': { a: { s: 'A' } }, '2026-11-22#agusan#m1': { a: { s: 'E' } },
+    };
+    const row = app.reportRows('2026-11')[0];
+    assert.deepEqual([row.A, row.E, row.C], [1, 3, 2]);
+    app.ui.repMonth = '2026-11';
+    assert.match(app.viewReports(), /Counted absences/);
+  });
+});
+
+describe('General meetings', () => {
+  const meeting = (id, date, records) => ({ id, date, title: 'General Meeting', notes: '', created: `${date}T10:00:00Z`, by: 'admin', records });
+  it('totals each server\'s meetings for a year, with counted absences, most absences first', () => {
+    const { app } = fresh();
+    app.state.servers = [
+      { id: 'a', name: 'Ana', parish: 'agusan', role: 'Juniors', active: true },
+      { id: 'b', name: 'Ben', parish: 'tablon', role: 'Seniors', active: true },
+      { id: 'c', name: 'Carl', parish: 'agusan', role: 'Elders', active: false }, // inactive, never marked → left out
+    ];
+    app.state.meetings = [
+      meeting('m1', '2026-01-11', { a: { s: 'P' }, b: { s: 'E' } }),
+      meeting('m2', '2026-02-08', { a: { s: 'P' }, b: { s: 'E' } }),
+      meeting('m3', '2026-03-08', { a: { s: 'A' }, b: { s: 'A' } }),
+      meeting('m0', '2025-12-14', { a: { s: 'A' } }), // other year
+    ];
+    assert.equal(app.meetingYearStats('2026').held.length, 3);
+    const rows = plain(app.meetingSummaryRows('2026')).map(r => [r.s.name, r.P, r.A, r.E, r.C]);
+    assert.deepEqual(rows, [['Ben', 0, 1, 2, 2], ['Ana', 2, 1, 0, 1]]);
+    app.ui.meetParish = 'agusan';
+    assert.deepEqual(plain(app.meetingSummaryRows('2026')).map(r => r.s.name), ['Ana']);
+  });
+  it('suggests the latest meeting day on or before today for a new meeting', () => {
+    const { app } = fresh();
+    const d = app.lastMeetingDay();
+    assert.equal(new Date(`${d}T12:00:00`).getDay(), 0); // meetingDay 0 = Sunday
+    assert.ok(d <= app.ymd(new Date()));
+  });
+  it('renders the tab with the meeting, the QR code box and the yearly summary', () => {
+    const { app } = fresh();
+    app.state.servers = [{ id: 'a', name: 'Ana', parish: 'agusan', role: 'Juniors', active: true }];
+    app.state.meetings = [meeting('m1', '2026-01-11', { a: { s: 'P' } })];
+    const html = app.viewMeetings();
+    assert.match(html, /General Meetings/);
+    assert.match(html, /data-form="meet-code"/);
+    assert.match(html, /Meeting attendance/);
+    assert.equal(app.ui.meetId, 'm1');
+    assert.match(fresh().app.viewMeetings(), /No general meetings yet/);
+  });
+});

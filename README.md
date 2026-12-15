@@ -34,7 +34,7 @@ The terminal prints the "same Wi-Fi" address for the leader app. If Windows asks
 
 1. **Dashboard** — active / inactive servers, Present / Absent / Excused for the month and for each of the last 6 months, a per-parish breakdown, to-dos (approvals waiting, parishes due for a reshuffle, Masses without a leader account) and notifications.
 2. **Roster** — **Add server**: complete name, parish/chapel (Agusan, Tablon, Puerto), role (Elders, Seniors, Juniors). Status is automatic:
-   **3 absences in a row → Inactive**, **scanned present again → Active**. Every server has a personal **QR card** (the **QR** button for one card, **Print QR cards** for everyone in the current filter).
+   **3 absences in a row → Inactive** (every **2 excuses count as 1 absence**, so e.g. Absent, Excused, Excused, Absent also → Inactive), **scanned present again → Active**. Every server has a personal **QR card** (the **QR** button for one card, **Print QR cards** for everyone in the current filter).
    **Import from CSV** adds many servers at once. Columns: `Name`, `Parish` (or `Chapel`), `Role`, and optional `Mass` and `Contact` (use **⬇ Template** for a sample).
    With a `Mass` column (e.g. `1st Mass`, `2`, `8:00 AM`, `Sunday 4:00 PM`), each server is also placed on that Mass's team in their chapel's schedule, starting today.
    Names already in the roster are matched instead of duplicated, and chapels or Masses that don't exist yet are created. Everything is saved to the database (Supabase) like any other change.
@@ -44,9 +44,11 @@ The terminal prints the "same Wi-Fi" address for the leader app. If Windows asks
    **🗂 Archive / remove logs** opens a panel to clean up old logs (a log is one Mass on one date: its marks and the leader's report). Pick a parish (or all) and a date range, or press **This day**, then:
    **Archive** moves the logs out of Attendance, the Dashboard and Monthly Reports but keeps them, so they can be **downloaded as CSV** or **restored** later; **Delete permanently** erases them (asks twice).
    Archived logs are included in **Settings → Export backup**.
-5. **Approvals** — servers who served at a Mass they're not assigned to, with the leader's reason. They count as Present only after approval.
-6. **Monthly Reports** — per parish: active and inactive servers with name, parish/chapel, role, and totals of Present / Absent / Excuses. Sort by "Most present" when choosing servers for big occasions. Print or CSV.
-7. **Settings** — parishes and Mass times, leader accounts (one per Mass), rules, time zone, admin accounts, backup.
+5. **General Meetings** — attendance for the ministry's general meetings (all parishes and chapels together). **New meeting** (date + title), then mark each server **P / A / E** (an excuse can have a reason), type or scan a server's **QR card code** to mark them Present, and **Mark the rest absent** when done. Filter by parish or search by name; **CSV** or **Print** one meeting.
+   The **Meeting attendance** table totals each server's meetings for a year, with **Counted absences** (absences + 1 for every 2 excuses), most first. Meeting marks are kept apart from Mass attendance and don't change anyone's Active / Inactive status. Included in **Settings → Export backup**.
+6. **Approvals** — servers who served at a Mass they're not assigned to, with the leader's reason. They count as Present only after approval.
+7. **Monthly Reports** — per parish: active and inactive servers with name, parish/chapel, role, and totals of Present / Absent / Excuses, plus **Counted absences** (absences + 1 for every 2 excuses). Sort by "Most present" when choosing servers for big occasions. Print or CSV.
+8. **Settings** — parishes and Mass times, leader accounts (one per Mass), rules (including **Excuses that count as 1 absence**: default 2, set 0 to turn it off), time zone, admin accounts, backup.
 
 ## Mobile app (Mass leader)
 
