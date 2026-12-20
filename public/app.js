@@ -165,10 +165,48 @@ function shuffleDue(pid) {
 }
 
 /* ---------------- Team shuffle ---------------- */
+/** Split `total` into whole numbers in proportion to `weights`, never above `caps` (largest remainder). */
+function apportion(total, weights, caps) {
+  const out = weights.map(() => 0);
+  let left = total;
+  while (left > 0) {
+    const open = weights.map((w, i) => i).filter(i => out[i] < caps[i] && weights[i] > 0);
+    if (!open.length) break;
+    const wsum = open.reduce((a, i) => a + weights[i], 0);
+    const exact = open.map(i => Math.min(caps[i] - out[i], (left * weights[i]) / wsum));
+    const add = exact.map(Math.floor);
+    let rest = Math.min(left, Math.round(exact.reduce((a, b) => a + b, 0))) - add.reduce((a, b) => a + b, 0);
+    exact.map((e, k) => [e - add[k], k]).sort((x, y) => y[0] - x[0])
+      .forEach(([, k]) => { if (rest > 0 && out[open[k]] + add[k] < caps[open[k]]) { add[k]++; rest--; } });
+    const given = add.reduce((a, b) => a + b, 0);
+    if (!given) { out[open[0]]++; left--; continue; }
+    open.forEach((i, k) => { out[i] += add[k]; });
+    left -= given;
+  }
+  return out;
+}
+
+/** How many servers each ticked Mass gets. Masses with a "need" number get it first; the others share the rest. */
+function teamSizes(masses, poolSize) {
+  const sized = masses.filter(m => m.size > 0), open = masses.filter(m => !(m.size > 0));
+  const need = sized.reduce((a, m) => a + m.size, 0);
+  if (poolSize >= need) {
+    const rest = apportion(poolSize - need, open.map(() => 1), open.map(() => Infinity));
+    return Object.fromEntries([...sized.map(m => [m.id, m.size]), ...open.map((m, i) => [m.id, rest[i]])]);
+  }
+  // Not enough people for every "need": share them out in proportion (blank Masses count as an average-size Mass).
+  const avg = sized.length ? need / sized.length : 1;
+  const got = apportion(poolSize, masses.map(m => m.size > 0 ? m.size : avg), masses.map(m => m.size > 0 ? m.size : Infinity));
+  return Object.fromEntries(masses.map((m, i) => [m.id, got[i]]));
+}
+
 /**
- * Shuffle the active servers of one parish into teams, one team per Mass.
- * Elders, Seniors and Juniors are spread evenly over the teams, and people are moved
- * away from the team they had before as much as possible.
+ * Shuffle the active servers of one parish into teams, one team per ticked Mass.
+ * A Mass with a "servers needed" number gets exactly that many (if there are enough people);
+ * Masses without one share the rest evenly. If every Mass is full, the extra servers are left
+ * out of this schedule. Elders, Seniors and Juniors are spread evenly over the teams, and
+ * people are moved away from the team they had before as much as possible.
+ * Returns the number of servers left out, or false if nothing was shuffled.
  */
 function shuffleParish(pid, from, only) {
   const p = parishById(pid);
@@ -181,31 +219,39 @@ function shuffleParish(pid, from, only) {
   const prevTeam = {};
   if (prev) Object.entries(prev.teams).forEach(([mid, ids]) => ids.forEach(id => { prevTeam[id] = mid; }));
   const roles = state.settings.roles;
+  const target = teamSizes(mids.map(id => { const m = p.masses.find(x => x.id === id); return { id, size: Number(m.size) || 0 }; }), pool.length);
+  const totalCap = mids.reduce((n, id) => n + target[id], 0);
 
   let best = null;
   for (let attempt = 0; attempt < 60; attempt++) {
-    const groups = [...roles.map(r => pool.filter(s => s.role === r)), pool.filter(s => !roles.includes(s.role))];
-    const ordered = groups.flatMap(g => shuffleArr([...g]));
+    let groups = [...roles.map(r => pool.filter(s => s.role === r)), pool.filter(s => !roles.includes(s.role))].map(g => shuffleArr([...g]));
+    if (totalCap < pool.length) { // keep each role's share of the people who fit
+      const keep = apportion(totalCap, groups.map(g => g.length), groups.map(g => g.length));
+      groups = groups.map((g, i) => g.slice(0, keep[i]));
+    }
+    const ordered = groups.flat();
     const teams = Object.fromEntries(mids.map(m => [m, []]));
-    const offset = Math.floor(Math.random() * mids.length);
-    ordered.forEach((s, i) => {
-      const round = Math.floor(i / mids.length);
-      const pos = i % mids.length;
-      const idx = (round % 2 === 0 ? pos : mids.length - 1 - pos) + offset; // snake order keeps teams balanced
-      teams[mids[idx % mids.length]].push(s.id);
+    const order = shuffleArr([...mids]);
+    ordered.forEach(s => { // each person joins the Mass that is least full for its size, so every role is spread evenly
+      let pick = null;
+      for (const mid of order) {
+        if (teams[mid].length >= target[mid]) continue;
+        if (!pick || (teams[mid].length + 1) / target[mid] < (teams[pick].length + 1) / target[pick]) pick = mid;
+      }
+      teams[pick].push(s.id);
     });
     const score = Object.entries(teams).reduce((n, [mid, ids]) => n + ids.filter(id => prevTeam[id] === mid).length, 0);
     if (!best || score < best.score) best = { teams, score };
-    if (score === 0 || mids.length === 1) break;
+    if (score === 0 || (mids.length === 1 && totalCap >= pool.length)) break;
   }
   const list = (state.schedules[pid] || []).filter(s => s.from !== from);
-  p.masses.forEach(m => { best.teams[m.id] = best.teams[m.id] || []; }); // left-out Masses get an empty team
+  p.masses.forEach(m => { best.teams[m.id] = best.teams[m.id] || []; }); // unticked Masses get an empty team
   const entry = { id: uid(), from, generatedAt: new Date().toISOString(), teams: best.teams };
   list.push(entry);
   state.schedules[pid] = list;
   ui.schEntry = entry.id;
   save();
-  return true;
+  return pool.length - Object.values(best.teams).flat().length;
 }
 
 /* ---------------- Login ---------------- */
@@ -474,7 +520,7 @@ function viewSchedule() {
         .map(s => `<option value="${s.id}">${esc(s.name)}${s.parish !== pid ? ` (${esc(parishName(s.parish))})` : ''}</option>`).join('');
       return `<div class="card day-card">
         <div class="mass-title"><span>${massName(i)}</span><span class="time">${DAY_NAMES[m.day]} ${fmtTime(m.time)}</span></div>
-        <div class="muted small">Leader account: ${leaders.length ? leaders.map(esc).join(', ') : '<span style="color:var(--warn)">none</span>'} · ${ids.length} server(s)</div>
+        <div class="muted small">Leader account: ${leaders.length ? leaders.map(esc).join(', ') : '<span style="color:var(--warn)">none</span>'} · ${ids.length}${m.size ? ` of ${m.size}` : ''} server(s)${m.size && ids.length < m.size ? ' <span style="color:var(--warn)">(short)</span>' : ''}</div>
         ${ids.length ? `<div class="no-print"><button class="sm danger" data-action="del-team" data-mass="${m.id}" data-name="${esc(massName(i))}">Delete this team</button></div>` : ''}
         <div class="chips">
           ${ids.map(id => { const s = byId(id); return `<span class="chip ${s && !s.active ? 'off' : ''}">${esc(nameOf(id))}${s?.role ? `<span class="role">${esc(roleShort(s.role))}</span>` : ''}
@@ -498,12 +544,13 @@ function viewSchedule() {
     ${due ? `<div class="msg-warn no-print">${esc(p.name)} is due for a reshuffle — the 2nd meeting of the month (${niceDate(second)}) has passed.</div>` : ''}
     <div class="card stack no-print" style="margin-bottom:14px">
       <div><h3 style="margin:0">${esc(p.name)} Masses</h3>
-        <div class="muted small">Add the Masses you need. Shuffling only puts servers into the <b>ticked</b> Masses; unticked ones get no team.</div></div>
+        <div class="muted small">Add the Masses you need. Shuffling only puts servers into the <b>ticked</b> Masses; unticked ones get no team. Set <b>need</b> to the number of servers a Mass needs; leave it blank to share the rest evenly.</div></div>
       <div class="row">${p.masses.map((m, i) => `<span class="chip" style="padding:3px 4px 3px 8px">
         <input type="checkbox" data-action="sh-include" data-p="${p.id}" data-m="${m.id}" ${skip.includes(m.id) ? '' : 'checked'} aria-label="Include ${massName(i)} in the shuffle">
         <b class="small">${massName(i)}</b>
         <select data-action="mass-day" data-p="${p.id}" data-m="${m.id}" aria-label="Day" style="padding:2px 4px">${DAY_NAMES.map((d, di) => `<option value="${di}" ${di === m.day ? 'selected' : ''}>${d.slice(0, 3)}</option>`).join('')}</select>
         <input type="time" value="${m.time}" data-action="mass-time" data-p="${p.id}" data-m="${m.id}" aria-label="Time" style="padding:2px 4px">
+        <span class="small muted">need</span><input type="number" min="0" max="50" value="${m.size || ''}" placeholder="any" data-action="mass-size" data-p="${p.id}" data-m="${m.id}" aria-label="Servers needed for ${massName(i)}" title="Servers needed (blank = share the rest evenly)" style="padding:2px 4px; width:60px">
         <button title="Remove this Mass" data-action="del-mass" data-p="${p.id}" data-m="${m.id}">×</button></span>`).join('') || '<span class="muted small">No Masses yet.</span>'}
         <button class="sm" data-action="add-mass" data-p="${p.id}" ${p.masses.length >= 8 ? 'disabled' : ''}>+ Add Mass</button></div>
     </div>
@@ -1315,7 +1362,8 @@ document.addEventListener('click', async e => {
       const p = parishById(ui.schParish);
       if ((state.schedules[p.id] || []).some(s => s.from === from) && !confirm(`Teams starting ${niceDate(from)} already exist for ${p.name}. Replace them?`)) return;
       const skip = ui.shSkip[p.id] || [];
-      if (shuffleParish(p.id, from, p.masses.map(m => m.id).filter(id => !skip.includes(id)))) toast(`${p.name} shuffled ✔ — teams start ${niceDate(from)}.`);
+      const left = shuffleParish(p.id, from, p.masses.map(m => m.id).filter(id => !skip.includes(id)));
+      if (left !== false) toast(`${p.name} shuffled ✔ — teams start ${niceDate(from)}.${left ? ` ${left} server(s) left out because the Masses are full.` : ''}`);
       break;
     }
     case 'unassign': {
@@ -1602,6 +1650,7 @@ document.addEventListener('change', e => {
     case 'ministry': st.ministry = el.value.trim() || 'Altar Servers Ministry'; save(); break;
     case 'parish-name': { const p = parishById(el.dataset.p); p.name = el.value.trim() || p.name; save(); break; }
     case 'mass-day': { const m = parishById(el.dataset.p).masses.find(x => x.id === el.dataset.m); m.day = Number(el.value); save(); break; }
+    case 'mass-size': { const m = parishById(el.dataset.p).masses.find(x => x.id === el.dataset.m); m.size = Math.max(0, Math.min(50, Math.round(Number(el.value) || 0))); save(); break; }
     case 'mass-time': { const m = parishById(el.dataset.p).masses.find(x => x.id === el.dataset.m); if (el.value) m.time = el.value; save(); return; }
     case 'manual-pick': st.allowManualPick = el.checked; save(); toast(el.checked ? 'Leaders can now choose names from a list.' : 'Leaders must scan QR cards.'); return;
     case 'inactive-after': st.inactiveAfter = Math.max(1, Math.min(20, Number(el.value) || 3)); save(); return;

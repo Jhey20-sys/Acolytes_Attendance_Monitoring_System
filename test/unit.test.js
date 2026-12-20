@@ -161,7 +161,7 @@ describe('Team shuffle', () => {
   }
   it('puts every active server on exactly one team, with balanced team sizes', () => {
     const { app } = withServers(14);
-    assert.equal(app.shuffleParish('agusan', '2026-11-16'), true);
+    assert.equal(app.shuffleParish('agusan', '2026-11-16'), 0, 'nobody left out');
     const teams = Object.values(plain(app.state.schedules.agusan[0].teams));
     const all = teams.flat();
     assert.equal(all.length, 14);
@@ -194,6 +194,32 @@ describe('Team shuffle', () => {
     const second = plain(app.state.schedules.agusan.find(e => e.from === '2026-11-16').teams);
     const stayed = Object.entries(second).reduce((n, [m, ids]) => n + ids.filter(id => first[m].includes(id)).length, 0);
     assert.equal(stayed, 0);
+  });
+  it('gives each Mass the number of servers it needs, and the blank ones share the rest', () => {
+    const { app } = withServers(20);
+    const [m1, m2, m3] = app.state.settings.parishes.find(p => p.id === 'agusan').masses;
+    m1.size = 6; m2.size = 4;
+    assert.equal(app.shuffleParish('agusan', '2026-11-16'), 0);
+    const t = plain(app.state.schedules.agusan[0].teams);
+    assert.deepEqual([t[m1.id].length, t[m2.id].length, t[m3.id].length], [6, 4, 10]);
+  });
+  it('leaves extra servers out when every Mass is full, and still spreads the roles', () => {
+    const { app } = withServers(18);
+    const masses = app.state.settings.parishes.find(p => p.id === 'agusan').masses;
+    masses.forEach(m => { m.size = 3; });
+    assert.equal(app.shuffleParish('agusan', '2026-11-16'), 9);
+    const role = id => app.state.servers.find(s => s.id === id).role;
+    for (const team of Object.values(app.state.schedules.agusan[0].teams)) {
+      assert.deepEqual(plain(team.map(role)).sort(), ['Elders', 'Juniors', 'Seniors']);
+    }
+  });
+  it('only fills the ticked Masses', () => {
+    const { app } = withServers(9);
+    const [m1, m2, m3] = app.state.settings.parishes.find(p => p.id === 'agusan').masses;
+    app.shuffleParish('agusan', '2026-11-16', [m1.id, m3.id]);
+    const t = plain(app.state.schedules.agusan[0].teams);
+    assert.equal(t[m2.id].length, 0);
+    assert.equal(t[m1.id].length + t[m3.id].length, 9);
   });
   it('refuses to shuffle a parish without active servers', () => {
     const { app, log } = fresh();

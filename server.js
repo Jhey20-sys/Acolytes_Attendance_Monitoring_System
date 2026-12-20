@@ -74,6 +74,7 @@ function normalizeSettings(s) {
       id: /^[\w-]{1,20}$/.test(m.id || '') ? m.id : `m${i + 1}${crypto.randomBytes(2).toString('hex')}`,
       day: Math.min(6, Math.max(0, Number(m.day) || 0)),
       time: /^\d{2}:\d{2}$/.test(m.time) ? m.time : '06:00',
+      size: Math.max(0, Math.min(50, Math.round(Number(m.size) || 0))), // servers needed; 0 = share evenly
     })).slice(0, 8),
   }));
   out.allowManualPick = !!out.allowManualPick;
