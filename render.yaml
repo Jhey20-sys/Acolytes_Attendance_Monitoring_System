@@ -2,7 +2,7 @@
 # Dashboard → New → Blueprint → pick this repository. Render asks for the two secret values below.
 services:
   - type: web
-    name: acolytes-attendance
+    name: altarservermonitoring-system
     runtime: node
     plan: free
     region: singapore          # same region as the Supabase project
