@@ -54,6 +54,7 @@ const ui = {
   repMonth: thisMonth(), repParish: '', repSort: 'name',
   meetId: null, meetParish: '', meetSearch: '', meetYear: todayStr().slice(0, 4),
   info: null, admins: null, appQr: null,
+  shSkip: {}, // { parishId: [massIds left out of the next shuffle] }
 };
 
 let saveTimer = null;
@@ -169,16 +170,17 @@ function shuffleDue(pid) {
  * Elders, Seniors and Juniors are spread evenly over the teams, and people are moved
  * away from the team they had before as much as possible.
  */
-function shuffleParish(pid, from) {
+function shuffleParish(pid, from, only) {
   const p = parishById(pid);
-  if (!p.masses.length) { toast(`${p.name} has no Masses. Add them in Settings.`); return false; }
+  if (!p.masses.length) { toast(`${p.name} has no Masses. Add them on this page first.`); return false; }
+  const mids = p.masses.map(m => m.id).filter(id => !only || only.includes(id));
+  if (!mids.length) { toast('Tick at least one Mass to shuffle into.'); return false; }
   const pool = state.servers.filter(s => s.active && s.parish === pid);
   if (!pool.length) { toast(`No active servers in ${p.name} yet.`); return false; }
   const prev = scheduleOn(pid, from);
   const prevTeam = {};
   if (prev) Object.entries(prev.teams).forEach(([mid, ids]) => ids.forEach(id => { prevTeam[id] = mid; }));
   const roles = state.settings.roles;
-  const mids = p.masses.map(m => m.id);
 
   let best = null;
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -197,6 +199,7 @@ function shuffleParish(pid, from) {
     if (score === 0 || mids.length === 1) break;
   }
   const list = (state.schedules[pid] || []).filter(s => s.from !== from);
+  p.masses.forEach(m => { best.teams[m.id] = best.teams[m.id] || []; }); // left-out Masses get an empty team
   const entry = { id: uid(), from, generatedAt: new Date().toISOString(), teams: best.teams };
   list.push(entry);
   state.schedules[pid] = list;
@@ -456,6 +459,7 @@ function viewSchedule() {
   const second = secondMeeting(thisMonth());
   const suggested = todayStr() > second ? addDays(todayStr(), 1) : addDays(second, 1);
   const due = shuffleDue(pid);
+  const skip = (ui.shSkip[pid] || []).filter(id => p.masses.some(m => m.id === id));
 
   let body;
   if (!entry) {
@@ -492,6 +496,17 @@ function viewSchedule() {
       <div class="pills">${parishes().map(x => `<button class="${x.id === pid ? 'on' : ''}" data-action="sch-parish" data-p="${x.id}">${esc(x.name)}${shuffleDue(x.id) ? ' •' : ''}</button>`).join('')}</div>
     </div>
     ${due ? `<div class="msg-warn no-print">${esc(p.name)} is due for a reshuffle — the 2nd meeting of the month (${niceDate(second)}) has passed.</div>` : ''}
+    <div class="card stack no-print" style="margin-bottom:14px">
+      <div><h3 style="margin:0">${esc(p.name)} Masses</h3>
+        <div class="muted small">Add the Masses you need. Shuffling only puts servers into the <b>ticked</b> Masses; unticked ones get no team.</div></div>
+      <div class="row">${p.masses.map((m, i) => `<span class="chip" style="padding:3px 4px 3px 8px">
+        <input type="checkbox" data-action="sh-include" data-p="${p.id}" data-m="${m.id}" ${skip.includes(m.id) ? '' : 'checked'} aria-label="Include ${massName(i)} in the shuffle">
+        <b class="small">${massName(i)}</b>
+        <select data-action="mass-day" data-p="${p.id}" data-m="${m.id}" aria-label="Day" style="padding:2px 4px">${DAY_NAMES.map((d, di) => `<option value="${di}" ${di === m.day ? 'selected' : ''}>${d.slice(0, 3)}</option>`).join('')}</select>
+        <input type="time" value="${m.time}" data-action="mass-time" data-p="${p.id}" data-m="${m.id}" aria-label="Time" style="padding:2px 4px">
+        <button title="Remove this Mass" data-action="del-mass" data-p="${p.id}" data-m="${m.id}">×</button></span>`).join('') || '<span class="muted small">No Masses yet.</span>'}
+        <button class="sm" data-action="add-mass" data-p="${p.id}" ${p.masses.length >= 8 ? 'disabled' : ''}>+ Add Mass</button></div>
+    </div>
     <div class="card row no-print" style="margin-bottom:14px; align-items:flex-end">
       <div><label for="shFrom">New teams start on</label><input id="shFrom" type="date" value="${suggested}"></div>
       <button class="primary" data-action="shuffle">🔀 Shuffle ${esc(p.name)}</button>
@@ -904,7 +919,7 @@ function viewSettings() {
 
       <div class="card stack">
         <h3>Parishes / chapels and their Masses</h3>
-        <p class="muted small" style="margin:0">Each Mass gets its own team when you shuffle, and its own leader account for the mobile app.</p>
+        <p class="muted small" style="margin:0">Each Mass gets its own team when you shuffle (you can also add Masses and choose which ones to shuffle on the Schedule page), and its own leader account for the mobile app.</p>
         ${parishes().map(p => `<div class="parish-cfg">
           <div class="row"><input value="${esc(p.name)}" data-action="parish-name" data-p="${p.id}" aria-label="Parish name" style="font-weight:600">
             <button class="sm" data-action="add-mass" data-p="${p.id}" ${p.masses.length >= 8 ? 'disabled' : ''}>+ Mass</button>
@@ -1299,7 +1314,8 @@ document.addEventListener('click', async e => {
       const from = document.getElementById('shFrom').value || todayStr();
       const p = parishById(ui.schParish);
       if ((state.schedules[p.id] || []).some(s => s.from === from) && !confirm(`Teams starting ${niceDate(from)} already exist for ${p.name}. Replace them?`)) return;
-      if (shuffleParish(p.id, from)) toast(`${p.name} shuffled ✔ — teams start ${niceDate(from)}.`);
+      const skip = ui.shSkip[p.id] || [];
+      if (shuffleParish(p.id, from, p.masses.map(m => m.id).filter(id => !skip.includes(id)))) toast(`${p.name} shuffled ✔ — teams start ${niceDate(from)}.`);
       break;
     }
     case 'unassign': {
@@ -1551,6 +1567,12 @@ document.addEventListener('change', e => {
       return;
     }
     case 'sch-entry': ui.schEntry = el.value; break;
+    case 'sh-include': {
+      const skip = new Set(ui.shSkip[el.dataset.p] || []);
+      if (el.checked) skip.delete(el.dataset.m); else skip.add(el.dataset.m);
+      ui.shSkip[el.dataset.p] = [...skip];
+      return;
+    }
     case 'assign': {
       if (!el.value) return;
       const en = currentEntry();
