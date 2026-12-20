@@ -471,6 +471,7 @@ function viewSchedule() {
       return `<div class="card day-card">
         <div class="mass-title"><span>${massName(i)}</span><span class="time">${DAY_NAMES[m.day]} ${fmtTime(m.time)}</span></div>
         <div class="muted small">Leader account: ${leaders.length ? leaders.map(esc).join(', ') : '<span style="color:var(--warn)">none</span>'} · ${ids.length} server(s)</div>
+        ${ids.length ? `<div class="no-print"><button class="sm danger" data-action="del-team" data-mass="${m.id}" data-name="${esc(massName(i))}">Delete this team</button></div>` : ''}
         <div class="chips">
           ${ids.map(id => { const s = byId(id); return `<span class="chip ${s && !s.active ? 'off' : ''}">${esc(nameOf(id))}${s?.role ? `<span class="role">${esc(roleShort(s.role))}</span>` : ''}
             <select class="move" data-action="move" data-entry="${entry.id}" data-from="${m.id}" data-id="${id}" aria-label="Move ${esc(nameOf(id))}" title="Move to another Mass">
@@ -502,7 +503,7 @@ function viewSchedule() {
       <button data-action="copy-schedule">📋 Copy as text</button>
       <button data-action="print">🖨 Print</button>
       <button data-action="print-team-qr">🖨 Print team QR cards</button>
-      <button class="danger" data-action="del-entry">Delete these teams</button>
+      <button class="danger" data-action="del-entry">Delete all teams</button>
     </div>` : ''}
     ${body}`;
 }
@@ -1304,6 +1305,14 @@ document.addEventListener('click', async e => {
     case 'unassign': {
       const en = currentEntry();
       en.teams[el.dataset.mass] = en.teams[el.dataset.mass].filter(id => id !== el.dataset.id);
+      save(); break;
+    }
+    case 'del-team': {
+      const en = currentEntry();
+      const n = (en?.teams[el.dataset.mass] || []).length;
+      if (!en || !n || !confirm(`Delete the ${el.dataset.name} team (${n} server(s)) for ${parishName(ui.schParish)}, starting ${niceDate(en.from)}?\n\nThe servers are not deleted. They move to "Not in a team yet". The other Masses' teams stay as they are.`)) return;
+      en.teams[el.dataset.mass] = [];
+      toast(`${el.dataset.name} team deleted.`);
       save(); break;
     }
     case 'del-entry': {
