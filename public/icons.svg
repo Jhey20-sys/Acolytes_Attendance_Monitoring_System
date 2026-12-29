@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Icon set for both apps. 20 x 20 grid, 1.6 stroke, square ends. Colour and stroke come from .icon in styles.css. -->
+  <symbol id="print" viewBox="0 0 20 20"><path d="M5.5 7V2.5h9V7M5.5 14.5h-3V7h15v7.5h-3M5.5 11.5h9v6h-9z"/></symbol>
+  <symbol id="download" viewBox="0 0 20 20"><path d="M10 2.5v10M5.8 8.5l4.2 4.2 4.2-4.2M3 17h14"/></symbol>
+  <symbol id="upload" viewBox="0 0 20 20"><path d="M10 13V3M5.8 7l4.2-4.2L14.2 7M3 17h14"/></symbol>
+  <symbol id="shuffle" viewBox="0 0 20 20"><path d="M2 5.5h3.5l7 9H18M2 14.5h3.5L7.3 12M10.7 8l1.8-2.5H18M15.5 3 18 5.5 15.5 8M15.5 12l2.5 2.5-2.5 2.5"/></symbol>
+  <symbol id="move" viewBox="0 0 20 20"><path d="M3 7h13M12.5 3.5 16 7M17 13H4M7.5 16.5 4 13"/></symbol>
+  <symbol id="close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+  <symbol id="left" viewBox="0 0 20 20"><path d="m12.5 4.5-5.5 5.5 5.5 5.5"/></symbol>
+  <symbol id="right" viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5"/></symbol>
+  <symbol id="left2" viewBox="0 0 20 20"><path d="M9.5 4.5 4 10l5.5 5.5M16 4.5 10.5 10l5.5 5.5"/></symbol>
+  <symbol id="right2" viewBox="0 0 20 20"><path d="M4 4.5 9.5 10 4 15.5M10.5 4.5 16 10l-5.5 5.5"/></symbol>
+  <symbol id="undo" viewBox="0 0 20 20"><path d="M7 3 3 7l4 4M3 7h9a4.5 4.5 0 0 1 0 9H6"/></symbol>
+  <symbol id="check" viewBox="0 0 20 20"><path d="m3.5 10.5 4.3 4.3L16.5 5.5"/></symbol>
+  <symbol id="clock" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2.5"/></symbol>
+  <symbol id="warning" viewBox="0 0 20 20"><path d="M10 2.8 18 17H2zM10 8v4M10 13.6v1.4"/></symbol>
+  <symbol id="scan" viewBox="0 0 20 20"><path d="M2.5 6.5v-4h4M13.5 2.5h4v4M17.5 13.5v4h-4M6.5 17.5h-4v-4M5.5 10h9"/></symbol>
+  <symbol id="contrast" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="home" viewBox="0 0 20 20"><path d="M3 9 10 3l7 6v8h-5v-5H8v5H3z"/></symbol>
+  <symbol id="people" viewBox="0 0 20 20"><circle cx="7.5" cy="6.5" r="3"/><path d="M2 17c0-3.5 2.3-5.5 5.5-5.5S13 13.500 13 17M13 3.800a3 3 0 0 1 0 5.400M15 12c2 .7 3 2.500 3 5"/></symbol>
+  <symbol id="calendar" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8.500h14M7 2.500v3M13 2.500v3"/></symbol>
+  <symbol id="list" viewBox="0 0 20 20"><path d="m2.500 5 1.500 1.500L6.500 4M2.500 13l1.500 1.500L6.500 12M10 5.500h7.500M10 13.500h7.500"/></symbol>
+  <symbol id="meeting" viewBox="0 0 20 20"><path d="M3 4h14v10H9l-4 3v-3H3zM7 8h6M7 10.800h4"/></symbol>
+  <symbol id="approve" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.500"/><path d="m6.800 10.200 2.200 2.200 4.300-4.600"/></symbol>
+  <symbol id="report" viewBox="0 0 20 20"><path d="M4.500 2.500h7l4 4v11h-11zM11.500 2.500v4h4M7.500 14.500v-2M10 14.500v-5M12.500 14.500v-3.500"/></symbol>
+  <symbol id="settings" viewBox="0 0 20 20"><path d="M3 6h7M14.500 6H17M3 14h2.500M10 14h7"/><circle cx="12.200" cy="6" r="2.200"/><circle cx="7.700" cy="14" r="2.200"/></symbol>
+</svg>

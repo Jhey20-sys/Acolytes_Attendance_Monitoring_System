@@ -1,82 +1,35 @@
-/* =====================================================================
-   THEME — tweakcn compatible
-   ---------------------------------------------------------------------
-   To change the look of the whole app:
-     1. Open https://tweakcn.com/editor/theme and design a theme
-     2. Click "Code", pick Tailwind v4 + oklch (hsl also works)
-     3. Replace the :root { ... } and .dark { ... } blocks below
-        with the ones tweakcn gives you. Save, then refresh the page.
-   Anything tweakcn exports that this app doesn't use (charts,
-   sidebar, @theme inline) is harmless and can be left in.
-   Current palette comes from the Knights of the Altar logo:
-     crimson (primary), royal blue (ring / info), gold (accent), navy ink.
-   ===================================================================== */
-
+/* Colours, font and corner radius for both apps. :root is light mode, .dark is dark mode.
+   Neutral charcoal and white; the crimson comes from the Knights of the Altar crest. */
 :root {
-  --background: oklch(0.985 0.006 80);
-  --foreground: oklch(0.22 0.03 265);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.03 265);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.03 265);
-  --primary: oklch(0.50 0.19 27);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.955 0.015 260);
-  --secondary-foreground: oklch(0.30 0.10 262);
-  --muted: oklch(0.955 0.010 75);
-  --muted-foreground: oklch(0.50 0.025 265);
-  --accent: oklch(0.72 0.15 80);
-  --accent-foreground: oklch(0.22 0.03 265);
-  --destructive: oklch(0.55 0.21 29);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.905 0.012 260);
-  --input: oklch(0.905 0.012 260);
-  --ring: oklch(0.45 0.15 262);
-
-  --font-sans: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-serif: Geist, ui-sans-serif, system-ui, sans-serif;  /* shadcn: one sans font for titles too */
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --radius: 0.75rem;
-  --letter-spacing: 0em;
-  --spacing: 0.25rem;
-
-  --shadow-2xs: 0 1px 2px 0 rgb(0 0 0 / 0.03);
-  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.04);
-  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06);
-  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.07), 0 1px 2px -1px rgb(0 0 0 / 0.07);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.08);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.08);
-  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.08), 0 8px 10px -6px rgb(0 0 0 / 0.08);
-  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.2);
+  --background: #f6f6f5;
+  --foreground: #1c1c1a;
+  --card: #ffffff;
+  --card-foreground: #1c1c1a;
+  --primary: #9c2024;
+  --primary-foreground: #fff;
+  --muted: #ececea;
+  --muted-foreground: #66655f;
+  --destructive: #b3261e;
+  --border: #e2e1de;
+  --input: #d0cfcb;
+  --ring: #4b78c2;
+  --font-sans: "Hanken Grotesk", system-ui, "Segoe UI", sans-serif;
+  --font-serif: var(--font-sans);
+  --font-mono: ui-monospace, Consolas, monospace;
+  --radius: 10px;
+  --shadow-lg: 0 10px 30px rgb(0 0 0 / .25);
 }
-
 .dark {
-  --background: oklch(0.17 0.02 265);
-  --foreground: oklch(0.955 0.008 80);
-  --card: oklch(0.21 0.025 265);
-  --card-foreground: oklch(0.955 0.008 80);
-  --popover: oklch(0.21 0.025 265);
-  --popover-foreground: oklch(0.955 0.008 80);
-  --primary: oklch(0.68 0.18 22);
-  --primary-foreground: oklch(0.18 0.04 25);
-  --secondary: oklch(0.27 0.035 262);
-  --secondary-foreground: oklch(0.955 0.008 75);
-  --muted: oklch(0.25 0.025 265);
-  --muted-foreground: oklch(0.72 0.02 265);
-  --accent: oklch(0.82 0.15 85);
-  --accent-foreground: oklch(0.20 0.03 60);
-  --destructive: oklch(0.70 0.17 25);
-  --destructive-foreground: oklch(0.18 0.03 25);
-  --border: oklch(0.31 0.03 265);
-  --input: oklch(0.33 0.03 265);
-  --ring: oklch(0.70 0.13 255);
-
-  --shadow-2xs: 0 1px 2px 0 rgb(0 0 0 / 0.2);
-  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.25);
-  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
-  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.35), 0 2px 4px -2px rgb(0 0 0 / 0.35);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4);
-  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.4);
-  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.6);
+  --background: #141413;
+  --foreground: #eceae5;
+  --card: #1f1f1e;
+  --card-foreground: #eceae5;
+  --primary: #ad2d31;
+  --primary-foreground: #fff;
+  --muted: #2b2b29;
+  --muted-foreground: #a09e97;
+  --destructive: #ef8078;
+  --border: #2f2f2d;
+  --input: #3d3d3a;
+  --ring: #7ea6e6;
 }

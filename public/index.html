@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Altar Servers Admin</title>
-  <meta name="theme-color" content="#b7191c">
+  <meta name="theme-color" content="#f6f6f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="logo.png" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="theme.css">
   <script>
     /* tweakcn/shadcn dark mode: adds .dark to <html>. Saved choice wins, else follows the device. */
@@ -34,24 +35,26 @@
 <body class="logged-out">
   <header class="topbar">
     <div class="brand">
-      <img src="logo.png" alt="" width="34" height="34">
+      <img src="logo.png" alt="" width="44" height="44">
       <div style="flex:1; min-width:0">
         <h1 id="ministryName">Altar Servers Ministry</h1>
-        <p class="sub">Attendance Monitoring System · Admin</p>
+        <p class="sub">Attendance Monitoring System</p>
       </div>
-      <button class="ghost sm theme-toggle" onclick="toggleTheme()" title="Toggle light / dark" aria-label="Toggle light or dark mode">◐</button>
-      <div id="userBox" class="row"></div>
     </div>
     <nav class="tabs" id="tabs">
-      <button data-tab="dashboard">Dashboard</button>
-      <button data-tab="roster">Roster</button>
-      <button data-tab="schedule">Schedule</button>
-      <button data-tab="attendance">Attendance</button>
-      <button data-tab="meetings">General Meetings</button>
-      <button data-tab="approvals">Approvals <span class="badge" id="pendingBadge" hidden></span></button>
-      <button data-tab="reports">Monthly Reports</button>
-      <button data-tab="settings">Settings</button>
+      <button data-tab="dashboard"><svg class="icon" aria-hidden="true"><use href="/icons.svg#home"/></svg>Dashboard</button>
+      <button data-tab="roster"><svg class="icon" aria-hidden="true"><use href="/icons.svg#people"/></svg>Roster</button>
+      <button data-tab="schedule"><svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"/></svg>Schedule</button>
+      <button data-tab="attendance"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"/></svg>Attendance</button>
+      <button data-tab="meetings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#meeting"/></svg>General Meetings</button>
+      <button data-tab="approvals"><svg class="icon" aria-hidden="true"><use href="/icons.svg#approve"/></svg>Approvals <span class="badge" id="pendingBadge" hidden></span></button>
+      <button data-tab="reports"><svg class="icon" aria-hidden="true"><use href="/icons.svg#report"/></svg>Monthly Reports</button>
+      <button data-tab="settings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"/></svg>Settings</button>
     </nav>
+    <div class="side-foot">
+      <button class="ghost sm square" onclick="toggleTheme()" title="Toggle light / dark" aria-label="Toggle light or dark mode"><svg class="icon" aria-hidden="true"><use href="/icons.svg#contrast"/></svg></button>
+      <div id="userBox" class="row"></div>
+    </div>
   </header>
 
   <main id="view"><p class="muted" style="text-align:center; padding:40px">Loading…</p></main>
