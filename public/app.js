@@ -41,6 +41,7 @@ async function api(method, url, body) {
 /* ---------------- State ---------------- */
 let state = null; // { version, servers, settings, schedules, attendance, submissions, notifications, leaders }
 let me = null;
+let shownTab = null; // tab currently on screen; entry animations run only when it changes
 
 const ui = {
   tab: 'dashboard',
@@ -107,6 +108,7 @@ function massLabel(pid, mid, withDay = true) {
 }
 const keyOf = (date, pid, mid) => `${date}#${pid}#${mid}`;
 const splitKey = k => { const [date, parish, mass] = k.split('#'); return { date, parish, mass }; };
+const roleShort = r => (r ? r[0] : '');
 
 function scheduleEntries(pid) {
   return [...(state.schedules[pid] || [])].sort((a, b) => a.from.localeCompare(b.from) || a.generatedAt.localeCompare(b.generatedAt));
@@ -252,10 +254,6 @@ function shuffleParish(pid, from, only) {
   return pool.length - Object.values(best.teams).flat().length;
 }
 
-/* ---------------- Icons ---------------- */
-/** One icon from public/icons.svg. Decorative: the button's text or aria-label carries the meaning. */
-const icon = name => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"/></svg>`;
-
 /* ---------------- Login ---------------- */
 /* Friendly greeting based on the time of day on this device. */
 function greeting() {
@@ -264,14 +262,14 @@ function greeting() {
 }
 
 function showLogin(msg, needsSetup = false) {
-  me = null; state = null;
+  me = null; state = null; shownTab = null;
   stopTimers();
   document.body.classList.add('logged-out');
   document.getElementById('userBox').innerHTML = '';
   document.getElementById('view').innerHTML = `
     <form class="card stack login-card${msg ? ' shake' : ''}" data-form="${needsSetup ? 'setup' : 'login'}">
       <div style="text-align:center">
-        <img src="logo.png" alt="Altar Servers" width="104" height="104">
+        <img src="logo.png" alt="Altar Servers" width="72" height="72">
         <p class="greet-kicker">Peace be with you</p>
         <h2 style="margin-top:4px">${needsSetup ? 'Welcome' : greeting()}</h2>
         <p class="muted small">${needsSetup ? 'Create the first admin account.' : 'Mass leader? <a href="/app">Open the leader app</a>'}</p>
@@ -293,7 +291,7 @@ async function boot() {
     me = st.user;
     state = await api('GET', '/api/state');
     document.body.classList.remove('logged-out');
-    document.getElementById('userBox').innerHTML = `<span class="muted small userName">${esc(me)}</span> <button class="sm" data-action="logout">Log out</button>`;
+    document.getElementById('userBox').innerHTML = `<span class="muted small">👤 ${esc(me)}</span> <button class="sm" data-action="logout">Log out</button>`;
     render();
     startPolling();
   } catch (e) {
@@ -314,8 +312,29 @@ function render() {
   badge.hidden = !pend; badge.textContent = pend;
   const views = { dashboard: viewDashboard, roster: viewRoster, schedule: viewSchedule, attendance: viewAttendance, meetings: viewMeetings, approvals: viewApprovals, reports: viewReports, settings: viewSettings };
   const view = document.getElementById('view');
+  const entering = ui.tab !== shownTab;
+  shownTab = ui.tab;
   view.innerHTML = views[ui.tab]();
+  view.classList.remove('enter');
+  if (entering) { void view.offsetWidth; view.classList.add('enter'); if (ui.tab === 'dashboard') countUp(view); }
   if (ui.tab === 'settings') loadSettingsExtras();
+}
+
+/* Stat numbers count up from 0 when the dashboard opens. */
+function countUp(root) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('.stat b').forEach(el => {
+    const end = Number(el.textContent);
+    if (!end) return;
+    const t0 = performance.now(), dur = 700;
+    const step = now => {
+      const p = Math.min(1, (now - t0) / dur);
+      el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    el.textContent = '0';
+    requestAnimationFrame(step);
+  });
 }
 
 /* ----- Dashboard ----- */
@@ -328,11 +347,11 @@ function viewDashboard() {
   const unread = state.notifications.filter(n => !n.read).length;
 
   const reminders = [];
-  parishes().forEach(p => { if (shuffleDue(p.id)) reminders.push(`<b>${esc(p.name)}</b> teams are due for reshuffling (the 2nd meeting of the month has passed).</span><button class="sm" data-action="goto-schedule" data-p="${p.id}">Go to schedule</button>`); });
+  parishes().forEach(p => { if (shuffleDue(p.id)) reminders.push(`<b>${esc(p.name)}</b> teams are due for reshuffling (the 2nd meeting of the month has passed). <button class="sm" data-action="goto-schedule" data-p="${p.id}">Go to schedule</button>`); });
   parishes().forEach(p => p.masses.forEach((ms, i) => {
-    if (!state.leaders.some(l => l.parish === p.id && l.mass === ms.id)) reminders.push(`${esc(p.name)} ${massName(i)} has no leader account yet.</span><button class="sm" data-action="goto" data-tab="settings">Add one</button>`);
+    if (!state.leaders.some(l => l.parish === p.id && l.mass === ms.id)) reminders.push(`${esc(p.name)} ${massName(i)} has no leader account yet. <button class="sm" data-action="goto" data-tab="settings">Add one</button>`);
   }));
-  if (pend.length) reminders.unshift(`<b>${pend.length}</b> attendance record${pend.length === 1 ? '' : 's'} waiting for approval.</span><button class="sm primary" data-action="goto" data-tab="approvals">Review</button>`);
+  if (pend.length) reminders.unshift(`<b>${pend.length}</b> attendance record(s) waiting for approval. <button class="sm primary" data-action="goto" data-tab="approvals">Review</button>`);
 
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(m, i - 5));
   const perParish = parishes().map(p => {
@@ -349,21 +368,21 @@ function viewDashboard() {
       <div><h2>${greeting()}, ${esc(me)}</h2>
         ${pend.length ? `<div class="muted small">${pend.length} awaiting approval</div>` : ''}</div>
       <div class="row">
-        <button data-action="dash-month" data-d="-1" aria-label="Previous month" class="square">${icon('left')}</button>
+        <button data-action="dash-month" data-d="-1" aria-label="Previous month">‹</button>
         <input type="month" value="${m}" data-action="dash-month-set" aria-label="Month">
-        <button data-action="dash-month" data-d="1" aria-label="Next month" class="square">${icon('right')}</button>
+        <button data-action="dash-month" data-d="1" aria-label="Next month">›</button>
       </div>
     </div>
     <div class="stats">
-      <div class="stat"><b>${active}</b><span>Active servers</span></div>
-      <div class="stat ${inactive ? 'bad' : ''}"><b>${inactive}</b><span>Inactive servers</span></div>
-      <div class="stat"><b>${tot.P}</b><span>Present, ${monthLabel(m)}</span></div>
-      <div class="stat"><b>${tot.A}</b><span>Absent, ${monthLabel(m)}</span></div>
-      <div class="stat"><b>${tot.E}</b><span>Excused, ${monthLabel(m)}</span></div>
+      <div class="stat ok"><b>${active}</b><span>Active servers</span></div>
+      <div class="stat bad"><b>${inactive}</b><span>Inactive servers</span></div>
+      <div class="stat"><b>${tot.P}</b><span>Present · ${monthLabel(m)}</span></div>
+      <div class="stat"><b>${tot.A}</b><span>Absent · ${monthLabel(m)}</span></div>
+      <div class="stat"><b>${tot.E}</b><span>Excused · ${monthLabel(m)}</span></div>
       <div class="stat ${pend.length ? 'warn' : ''}"><b>${pend.length}</b><span>Waiting for approval</span></div>
     </div>
-    ${reminders.length ? `<div class="card stack" style="margin-top:14px"><h3>To do</h3><ul class="todo">${reminders.map(r => `<li><span>${r}</li>`).join('')}</ul></div>` : ''}
-    <div class="grid halves" style="margin-top:14px">
+    ${reminders.length ? `<div class="card stack" style="margin-top:14px"><h3>To do</h3><ul class="todo">${reminders.map(r => `<li>${r}</li>`).join('')}</ul></div>` : ''}
+    <div class="grid" style="margin-top:14px; align-items:start">
       <div class="card">
         <h3>By parish / chapel · ${monthLabel(m)}</h3>
         <div class="table-wrap"><table>
@@ -407,32 +426,32 @@ function viewRoster() {
   return `
     <div class="section-head">
       <div><h2>Roster</h2><div class="muted small">${state.servers.length} servers · ${active} active · ${state.servers.length - active} inactive.
-        Status changes automatically: ${state.settings.inactiveAfter} absences in a row makes a server inactive (${esc(excuseRuleText())}); being scanned again makes them active.</div></div>
+        Status changes automatically: ${state.settings.inactiveAfter} absences in a row → Inactive (${esc(excuseRuleText())}); scanned again → Active.</div></div>
       <div class="row">
-        <button data-action="print-qr" ${list.length ? '' : 'disabled'}>${icon('print')} Print QR cards (${list.length})</button>
-        <button data-action="export-roster">${icon('download')} Export CSV</button>
+        <button data-action="print-qr" ${list.length ? '' : 'disabled'}>🖨 Print QR cards (${list.length})</button>
+        <button data-action="export-roster">⬇ Export CSV</button>
       </div>
     </div>
     <div class="grid roster-grid">
       <div class="stack">
         <form class="card stack" data-form="add">
-          <h3>Add server</h3>
+          <h3>➕ Add server</h3>
           <div><label for="nName">Complete name</label><input id="nName" name="name" required style="width:100%" placeholder="e.g. Juan A. Dela Cruz"></div>
           <div class="row">
             <div style="flex:1"><label for="nParish">Parish / chapel</label><select id="nParish" name="parish" required style="width:100%">${parishOptions(ui.fParish || '', '— Select —')}</select></div>
             <div style="flex:1"><label for="nRole">Role</label><select id="nRole" name="role" required style="width:100%">${roleOptions('', '— Select —')}</select></div>
           </div>
           <div><label for="nContact">Contact (optional)</label><input id="nContact" name="contact" style="width:100%"></div>
-          <p class="muted small">Status is set to <b>Active</b> automatically. A personal QR card is created for printing.</p>
+          <p class="muted small" style="margin:0">Status is set to <b>Active</b> automatically. A personal QR card is created for printing.</p>
           <button class="primary" type="submit">Add server</button>
         </form>
         <div class="card stack">
           <h3>Import from CSV</h3>
-          <p class="muted small">Columns: <b>Name</b> (or First Name / Last Name), <b>Parish</b> (or Chapel), <b>Role</b>, optional <b>Mass</b> and <b>Contact</b>.</p>
-          <p class="muted small"><b>Mass</b> puts the server on that Mass's team in their chapel's schedule, starting today. Write it as <i>1st Mass</i>, <i>2</i>, <i>8:00 AM</i> or <i>Sunday 4:00 PM</i>. Names already in the roster are matched, not duplicated. New chapels and Masses are created automatically.</p>
+          <p class="muted small" style="margin:0">Columns: <b>Name</b> (or First Name / Last Name), <b>Parish</b> (or Chapel), <b>Role</b>, optional <b>Mass</b> and <b>Contact</b>.</p>
+          <p class="muted small" style="margin:0"><b>Mass</b> puts the server on that Mass's team in their chapel's schedule, starting today. Write it as <i>1st Mass</i>, <i>2</i>, <i>8:00 AM</i> or <i>Sunday 4:00 PM</i>. Names already in the roster are matched, not duplicated. New chapels and Masses are created automatically.</p>
           <div class="row">
-            <label class="btn" style="margin:0; cursor:pointer">Choose CSV<input type="file" accept=".csv,text/csv,.txt" data-action="import-csv" hidden></label>
-            <button class="sm" data-action="csv-template">${icon('download')} Template</button>
+            <label class="btn" style="margin:0; cursor:pointer">📄 Choose CSV<input type="file" accept=".csv,text/csv,.txt" data-action="import-csv" hidden></label>
+            <button class="sm" data-action="csv-template">⬇ Template</button>
           </div>
         </div>
       </div>
@@ -499,22 +518,20 @@ function viewSchedule() {
       const leaders = state.leaders.filter(l => l.parish === pid && l.mass === m.id).map(l => l.username);
       const addOpts = sortedServers(state.servers.filter(s => s.active && !ids.includes(s.id)))
         .map(s => `<option value="${s.id}">${esc(s.name)}${s.parish !== pid ? ` (${esc(parishName(s.parish))})` : ''}</option>`).join('');
-      return `<div class="card">
+      return `<div class="card day-card">
         <div class="mass-title"><span>${massName(i)}</span><span class="time">${DAY_NAMES[m.day]} ${fmtTime(m.time)}</span></div>
-        <div class="muted small">Leader account: ${leaders.length ? leaders.map(esc).join(', ') : '<span style="color:var(--warn)">none</span>'} · ${ids.length}${m.size ? ` of ${m.size}` : ''} server${(m.size || ids.length) === 1 ? '' : 's'}${m.size && ids.length < m.size ? ' <span style="color:var(--warn)">(short)</span>' : ''}</div>
-        <ul class="team">
-          ${ids.map(id => { const s = byId(id); return `<li class="${s && !s.active ? 'off' : ''}"><span class="who">${esc(nameOf(id))}</span>${s?.role ? `<span class="role">${esc(s.role)}</span>` : ''}
-            <span class="move-pick" title="Move to another Mass">${icon('move')}<select data-action="move" data-entry="${entry.id}" data-from="${m.id}" data-id="${id}" aria-label="Move ${esc(nameOf(id))} to another Mass">
-              <option value="">Move to…</option>${p.masses.filter(x => x.id !== m.id).map(x => `<option value="${x.id}">${massName(p.masses.indexOf(x))}</option>`).join('')}</select></span>
-            <button title="Remove" aria-label="Remove ${esc(nameOf(id))}" data-action="unassign" data-entry="${entry.id}" data-mass="${m.id}" data-id="${id}">${icon('close')}</button></li>`; }).join('')}
-        </ul>
-        <div class="team-foot">
-          ${addOpts ? `<select data-action="assign" data-entry="${entry.id}" data-mass="${m.id}" aria-label="Add server"><option value="">Add a server…</option>${addOpts}</select>` : ''}
-          ${ids.length ? `<button class="sm ghost danger" data-action="del-team" data-mass="${m.id}" data-name="${esc(massName(i))}">Delete team</button>` : ''}
+        <div class="muted small">Leader account: ${leaders.length ? leaders.map(esc).join(', ') : '<span style="color:var(--warn)">none</span>'} · ${ids.length}${m.size ? ` of ${m.size}` : ''} server(s)${m.size && ids.length < m.size ? ' <span style="color:var(--warn)">(short)</span>' : ''}</div>
+        ${ids.length ? `<div class="no-print"><button class="sm danger" data-action="del-team" data-mass="${m.id}" data-name="${esc(massName(i))}">Delete this team</button></div>` : ''}
+        <div class="chips">
+          ${ids.map(id => { const s = byId(id); return `<span class="chip ${s && !s.active ? 'off' : ''}">${esc(nameOf(id))}${s?.role ? `<span class="role">${esc(roleShort(s.role))}</span>` : ''}
+            <select class="move" data-action="move" data-entry="${entry.id}" data-from="${m.id}" data-id="${id}" aria-label="Move ${esc(nameOf(id))}" title="Move to another Mass">
+              <option value="">⇄</option>${p.masses.filter(x => x.id !== m.id).map(x => `<option value="${x.id}">${massName(p.masses.indexOf(x))}</option>`).join('')}</select>
+            <button title="Remove" aria-label="Remove ${esc(nameOf(id))}" data-action="unassign" data-entry="${entry.id}" data-mass="${m.id}" data-id="${id}">×</button></span>`; }).join('')}
+          ${addOpts ? `<select data-action="assign" data-entry="${entry.id}" data-mass="${m.id}" aria-label="Add server"><option value="">+ Add</option>${addOpts}</select>` : ''}
         </div>
       </div>`;
     }).join('')}</div>
-    ${unassigned.length ? `<div class="card" style="margin-top:12px"><h3>Not in a team yet (${unassigned.length})</h3><p class="muted small">Added after the last shuffle. Use “Add a server” on a Mass above, or shuffle again.</p>
+    ${unassigned.length ? `<div class="card" style="margin-top:12px"><h3>Not in a team yet (${unassigned.length})</h3><p class="muted small">Added after the last shuffle. Use “+ Add” on a Mass above, or shuffle again.</p>
       <div class="load-list">${unassigned.map(s => `<span>${esc(s.name)} · ${esc(s.role || '')}</span>`).join('')}</div></div>` : ''}`;
   }
 
@@ -522,32 +539,32 @@ function viewSchedule() {
     <div class="print-only"><h2>${esc(state.settings.ministry)} — ${esc(p.name)} Altar Server Schedule</h2>${entry ? `<p>Effective ${longDate(entry.from)}</p>` : ''}</div>
     <div class="section-head no-print">
       <div><h2>Schedule</h2><div class="muted small">Each Mass has a team. Shuffle each parish after the 2nd meeting of the month (this month: ${niceDate(second)}).</div></div>
-      <div class="pills">${parishes().map(x => `<button class="${x.id === pid ? 'on' : ''}" data-action="sch-parish" data-p="${x.id}">${esc(x.name)}${shuffleDue(x.id) ? ' (due)' : ''}</button>`).join('')}</div>
+      <div class="pills">${parishes().map(x => `<button class="${x.id === pid ? 'on' : ''}" data-action="sch-parish" data-p="${x.id}">${esc(x.name)}${shuffleDue(x.id) ? ' •' : ''}</button>`).join('')}</div>
     </div>
     ${due ? `<div class="msg-warn no-print">${esc(p.name)} is due for a reshuffle — the 2nd meeting of the month (${niceDate(second)}) has passed.</div>` : ''}
     <div class="card stack no-print" style="margin-bottom:14px">
       <div><h3 style="margin:0">${esc(p.name)} Masses</h3>
         <div class="muted small">Add the Masses you need. Shuffling only puts servers into the <b>ticked</b> Masses; unticked ones get no team. Set <b>need</b> to the number of servers a Mass needs; leave it blank to share the rest evenly.</div></div>
-      <div class="row">${p.masses.map((m, i) => `<span class="chip">
+      <div class="row">${p.masses.map((m, i) => `<span class="chip" style="padding:3px 4px 3px 8px">
         <input type="checkbox" data-action="sh-include" data-p="${p.id}" data-m="${m.id}" ${skip.includes(m.id) ? '' : 'checked'} aria-label="Include ${massName(i)} in the shuffle">
         <b class="small">${massName(i)}</b>
-        <select data-action="mass-day" data-p="${p.id}" data-m="${m.id}" aria-label="Day">${DAY_NAMES.map((d, di) => `<option value="${di}" ${di === m.day ? 'selected' : ''}>${d.slice(0, 3)}</option>`).join('')}</select>
-        <input type="time" value="${m.time}" data-action="mass-time" data-p="${p.id}" data-m="${m.id}" aria-label="Time">
-        <span class="need"><span class="small muted">need</span> <input type="number" min="0" max="50" value="${m.size || ''}" placeholder="any" data-action="mass-size" data-p="${p.id}" data-m="${m.id}" aria-label="Servers needed for ${massName(i)}" title="Servers needed (blank = share the rest evenly)" style="width:64px"></span>
-        <button title="Remove this Mass" data-action="del-mass" data-p="${p.id}" data-m="${m.id}" aria-label="Remove this Mass">${icon('close')}</button></span>`).join('') || '<span class="muted small">No Masses yet.</span>'}
+        <select data-action="mass-day" data-p="${p.id}" data-m="${m.id}" aria-label="Day" style="padding:2px 4px">${DAY_NAMES.map((d, di) => `<option value="${di}" ${di === m.day ? 'selected' : ''}>${d.slice(0, 3)}</option>`).join('')}</select>
+        <input type="time" value="${m.time}" data-action="mass-time" data-p="${p.id}" data-m="${m.id}" aria-label="Time" style="padding:2px 4px">
+        <span class="small muted">need</span><input type="number" min="0" max="50" value="${m.size || ''}" placeholder="any" data-action="mass-size" data-p="${p.id}" data-m="${m.id}" aria-label="Servers needed for ${massName(i)}" title="Servers needed (blank = share the rest evenly)" style="padding:2px 4px; width:60px">
+        <button title="Remove this Mass" data-action="del-mass" data-p="${p.id}" data-m="${m.id}">×</button></span>`).join('') || '<span class="muted small">No Masses yet.</span>'}
         <button class="sm" data-action="add-mass" data-p="${p.id}" ${p.masses.length >= 8 ? 'disabled' : ''}>+ Add Mass</button></div>
     </div>
     <div class="card row no-print" style="margin-bottom:14px; align-items:flex-end">
       <div><label for="shFrom">New teams start on</label><input id="shFrom" type="date" value="${suggested}"></div>
-      <button class="primary" data-action="shuffle">${icon('shuffle')} Shuffle ${esc(p.name)}</button>
+      <button class="primary" data-action="shuffle">🔀 Shuffle ${esc(p.name)}</button>
       ${entries.length ? `<div><label for="shEntry">Showing teams</label><select id="shEntry" data-action="sch-entry">${entries.map(e => `<option value="${e.id}" ${entry && e.id === entry.id ? 'selected' : ''}>from ${niceDate(e.from)}${scheduleOn(pid, todayStr())?.id === e.id ? ' (current)' : ''}</option>`).join('')}</select></div>` : ''}
     </div>
     ${entry ? `<div class="row no-print" style="margin-bottom:14px">
       <span class="muted small">Effective ${niceDate(entry.from)} · shuffled ${fmtWhen(entry.generatedAt)}</span>
-      <button data-action="sch-image">Save image for Messenger</button>
-      <button data-action="copy-schedule">Copy as text</button>
-      <button data-action="print">${icon('print')} Print</button>
-      <button data-action="print-team-qr">${icon('print')} Print team QR cards</button>
+      <button data-action="sch-image">🖼 Save image for Messenger</button>
+      <button data-action="copy-schedule">📋 Copy as text</button>
+      <button data-action="print">🖨 Print</button>
+      <button data-action="print-team-qr">🖨 Print team QR cards</button>
       <button class="danger" data-action="del-entry">Delete all teams</button>
     </div>` : ''}
     ${body}`;
@@ -580,11 +597,11 @@ async function scheduleImage(pid, entry) {
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
-  const font = (w, s) => `${w} ${s}px "Source Sans 3", system-ui, "Segoe UI", Roboto, sans-serif`;
-  const title = (w, s) => `${w} ${s}px "Source Sans 3", system-ui, "Segoe UI", Roboto, sans-serif`;
+  const font = (w, s) => `${w} ${s}px Geist, system-ui, "Segoe UI", Roboto, sans-serif`;
+  const title = (w, s) => `${w} ${s}px Geist, system-ui, "Segoe UI", Roboto, sans-serif`;
   try { await Promise.all([document.fonts.load(title(700, 56)), document.fonts.load(font(500, 30))]); } catch (e) { /* fall back to system fonts */ }
   g.fillStyle = '#fbf9f5'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#8c1418'; g.fillRect(0, 0, W, 240);
+  g.fillStyle = '#b7191c'; g.fillRect(0, 0, W, 240);
   const logo = new Image();
   await new Promise(r => { logo.onload = r; logo.onerror = r; logo.src = 'logo.png'; });
   try { g.drawImage(logo, padX, 52, 136, 136); } catch (e) { /* no logo */ }
@@ -595,8 +612,9 @@ async function scheduleImage(pid, entry) {
   for (const b of blocks) {
     const h = blockH(b);
     g.fillStyle = '#ffffff'; g.strokeStyle = '#e4dcd1'; g.lineWidth = 2;
-    g.beginPath(); g.roundRect ? g.roundRect(padX - 16, y, W - padX * 2 + 32, h, 6) : g.rect(padX - 16, y, W - padX * 2 + 32, h); g.fill(); g.stroke();
-    g.fillStyle = '#8c1418'; g.font = title(700, 32); g.fillText(b.title, padX + 12, y + 52);
+    g.beginPath(); g.roundRect ? g.roundRect(padX - 16, y, W - padX * 2 + 32, h, 18) : g.rect(padX - 16, y, W - padX * 2 + 32, h); g.fill(); g.stroke();
+    g.fillStyle = '#b8892b'; g.fillRect(padX - 16, y, 8, h);
+    g.fillStyle = '#b7191c'; g.font = title(700, 32); g.fillText(b.title, padX + 12, y + 52);
     g.font = font(500, 30);
     if (!b.names.length) { g.fillStyle = '#5f6577'; g.fillText('—', padX + 12, y + 74 + 30); }
     b.names.forEach((x, i) => {
@@ -630,12 +648,12 @@ function viewAttendance() {
       <div><h2>Attendance</h2><div class="muted small">${longDate(date)} · leader scans and submissions appear here automatically. You can change any mark.</div></div>
       <div class="row">
         <select data-action="att-parish" aria-label="Parish">${parishOptions(pid)}</select>
-        <button data-action="att-day" data-d="-7" aria-label="Previous week" class="square">${icon('left2')}</button>
-        <button data-action="att-day" data-d="-1" aria-label="Previous day" class="square">${icon('left')}</button>
+        <button data-action="att-day" data-d="-7" aria-label="Previous week">‹‹</button>
+        <button data-action="att-day" data-d="-1" aria-label="Previous day">‹</button>
         <input type="date" value="${date}" data-action="att-date" aria-label="Date">
-        <button data-action="att-day" data-d="1" aria-label="Next day" class="square">${icon('right')}</button>
-        <button data-action="att-day" data-d="7" aria-label="Next week" class="square">${icon('right2')}</button>
-        <button data-action="logs-toggle" aria-expanded="${ui.logsOpen}">Archive / remove logs</button>
+        <button data-action="att-day" data-d="1" aria-label="Next day">›</button>
+        <button data-action="att-day" data-d="7" aria-label="Next week">››</button>
+        <button data-action="logs-toggle" aria-expanded="${ui.logsOpen}">🗂 Archive / remove logs</button>
       </div>
     </div>
     ${ui.logsOpen ? logsPanel() : ''}
@@ -669,7 +687,7 @@ function logsPanel() {
   return `<div class="card stack" style="margin-bottom:16px">
     <div class="row" style="justify-content:space-between"><h3 style="margin:0">Archive or remove attendance logs</h3>
       <button class="sm" data-action="logs-toggle">Close</button></div>
-    <p class="muted small">A log is one Mass on one date: its marks (Present / Absent / Excused) and the leader's submitted report.
+    <p class="muted small" style="margin:0">A log is one Mass on one date: its marks (Present / Absent / Excused) and the leader's submitted report.
       <b>Archive</b> moves logs out of Attendance, the Dashboard and Monthly Reports, but keeps them so you can download or restore them later.
       <b>Delete permanently</b> erases them.</p>
     <div class="row">
@@ -683,16 +701,16 @@ function logsPanel() {
     </div>
     <div class="muted small">Selected: <b>${esc(logFilterLabel())}</b> · ${active.length} Mass log(s), ${marks} mark(s)${pending ? ` · <span style="color:var(--warn)">${pending} waiting for approval</span>` : ''}</div>
     <div class="row">
-      <button class="primary" data-action="logs-run" data-op="archive" ${active.length ? '' : 'disabled'}>Archive ${active.length} log(s)</button>
-      <button class="danger" data-action="logs-run" data-op="delete" ${active.length ? '' : 'disabled'}>Delete permanently</button>
+      <button class="primary" data-action="logs-run" data-op="archive" ${active.length ? '' : 'disabled'}>🗂 Archive ${active.length} log(s)</button>
+      <button class="danger" data-action="logs-run" data-op="delete" ${active.length ? '' : 'disabled'}>🗑 Delete permanently</button>
     </div>
-    <hr style="border:none;border-top:1px solid var(--border);margin-bottom:0">
+    <hr style="border:none;border-top:1px solid var(--border);margin:4px 0">
     <h4 style="margin:0">Archived logs</h4>
     ${totalArchived ? `<div class="muted small">${totalArchived} archived Mass log(s) in total · ${archived.length} match the selection above (${archivedMarks} mark(s)).</div>
       <div class="row">
-        <button class="sm" data-action="logs-download">${icon('download')} Download archive (CSV)</button>
-        <button class="sm" data-action="logs-run" data-op="restore" ${archived.length ? '' : 'disabled'}>Restore ${archived.length} selected</button>
-        <button class="sm danger" data-action="logs-run" data-op="purge" ${archived.length ? '' : 'disabled'}>Delete ${archived.length} selected from archive</button>
+        <button class="sm" data-action="logs-download">⬇ Download archive (CSV)</button>
+        <button class="sm" data-action="logs-run" data-op="restore" ${archived.length ? '' : 'disabled'}>↩ Restore ${archived.length} selected</button>
+        <button class="sm danger" data-action="logs-run" data-op="purge" ${archived.length ? '' : 'disabled'}>🗑 Delete ${archived.length} selected from archive</button>
       </div>` : '<div class="muted small">Nothing archived yet.</div>'}
   </div>`;
 }
@@ -722,7 +740,7 @@ function attendanceCard(p, m, date) {
   const others = sortedServers(state.servers.filter(s => !ids.includes(s.id))).map(s => `<option value="${s.id}">${esc(s.name)} (${esc(parishName(s.parish))})</option>`).join('');
   return `<div class="card">
     <div class="mass-title"><span>${massName(m.i)}</span><span class="time">${fmtTime(m.time)}</span></div>
-    <div class="muted small">${sub ? `Submitted by ${esc(sub.by)} · ${fmtWhen(sub.at)}` : 'Not submitted by the leader yet'}</div>
+    <div class="muted small">${sub ? `✔ Submitted by ${esc(sub.by)} · ${fmtWhen(sub.at)}` : 'Not submitted by the leader yet'}</div>
     <div style="margin-top:6px">
       ${ids.length ? ids.map(id => attRow(key, id, rec[id], !team.includes(id))).join('') : '<p class="muted small">No team for this date. Shuffle in Schedule.</p>'}
     </div>
@@ -796,7 +814,7 @@ function viewMeetings() {
     <form class="card row no-print" data-form="add-meeting" style="align-items:flex-end; margin-bottom:14px">
       <div><label for="mtDate">Meeting date</label><input id="mtDate" name="date" type="date" value="${lastMeetingDay()}" required></div>
       <div style="flex:1; min-width:180px"><label for="mtTitle">Title</label><input id="mtTitle" name="title" value="General Meeting" style="width:100%"></div>
-      <button class="primary" type="submit">New meeting</button>
+      <button class="primary" type="submit">➕ New meeting</button>
       ${list.length ? `<div><label for="mtPick">Showing</label><select id="mtPick" data-action="meet-pick">${list.map(x => `<option value="${x.id}" ${x === m ? 'selected' : ''}>${esc(niceDate(x.date))} — ${esc(x.title)}</option>`).join('')}</select></div>` : ''}
     </form>
     ${m ? meetingCard(m) : '<div class="card empty">No general meetings yet. Create one above, then mark who came.</div>'}
@@ -815,20 +833,20 @@ function meetingCard(m) {
       <div><h3 style="margin:0">${esc(m.title)}</h3><div class="muted small">${longDate(m.date)}${m.by ? ` · created by ${esc(m.by)}` : ''}</div></div>
       <div class="row no-print">
         <button class="sm" data-action="meet-edit">Rename / change date</button>
-        <button class="sm" data-action="meet-csv">${icon('download')} CSV</button>
-        <button class="sm" data-action="print">${icon('print')} Print</button>
+        <button class="sm" data-action="meet-csv">⬇ CSV</button>
+        <button class="sm" data-action="print">🖨 Print</button>
         <button class="sm danger" data-action="meet-del">Delete meeting</button>
       </div>
     </div>
-    <div class="stats four">
-      <div class="stat"><b>${c.P}</b><span>Present</span></div>
-      <div class="stat"><b>${c.A}</b><span>Absent</span></div>
+    <div class="stats">
+      <div class="stat ok"><b>${c.P}</b><span>Present</span></div>
+      <div class="stat bad"><b>${c.A}</b><span>Absent</span></div>
       <div class="stat"><b>${c.E}</b><span>Excused</span></div>
       <div class="stat ${unmarked ? 'warn' : ''}"><b>${unmarked}</b><span>Not marked yet</span></div>
     </div>
     <form class="row no-print" data-form="meet-code">
       <input name="code" placeholder="Type or scan a QR card code, e.g. AB12CD34" autocomplete="off" autocapitalize="characters" style="flex:1; min-width:200px" aria-label="QR card code">
-      <button type="submit">Mark present</button>
+      <button type="submit">✔ Mark present</button>
     </form>
     <div class="row no-print">
       <input type="search" placeholder="Search name…" value="${esc(ui.meetSearch)}" data-action="meet-search" style="flex:2; min-width:140px" aria-label="Search">
@@ -857,7 +875,7 @@ function meetingSummary() {
     <div class="row spread"><h3>Meeting attendance · ${esc(y)}${ui.meetParish ? ` · ${esc(parishName(ui.meetParish))}` : ''}</h3>
       <div class="row no-print">
         <select data-action="meet-year" aria-label="Year">${years.map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select>
-        <button class="sm" data-action="meet-sum-csv" ${rows.length ? '' : 'disabled'}>${icon('download')} CSV</button>
+        <button class="sm" data-action="meet-sum-csv" ${rows.length ? '' : 'disabled'}>⬇ CSV</button>
       </div></div>
     <p class="muted small">${held.length} meeting(s) held in ${esc(y)}. <b>Counted absences</b> = absences + 1 for ${excuseRate() > 0 ? `every ${excuseRate()} excuse${excuseRate() > 1 ? 's' : ''}` : 'no excuses (rule is off)'}. Most counted absences first.</p>
     ${held.length && rows.length ? `<div class="table-wrap"><table>
@@ -881,7 +899,7 @@ function viewApprovals() {
         <div class="muted small">Reason: “${esc(x.r.reason)}” — noted by leader ${esc(x.r.by)} · ${fmtWhen(x.r.at)}</div></div>
         <div class="row"><button class="primary sm" data-action="approve" data-key="${x.key}" data-id="${x.id}">Approve (Present)</button>
           <button class="danger sm" data-action="reject" data-key="${x.key}" data-id="${x.id}">Reject</button></div></li>`;
-    }).join('')}</ul></div>` : '<div class="card empty">Nothing is waiting for approval.</div>'}`;
+    }).join('')}</ul></div>` : '<div class="card empty">Nothing waiting for approval. 🙌</div>'}`;
 }
 
 /* ----- Monthly reports ----- */
@@ -919,8 +937,8 @@ function viewReports() {
         <input type="month" value="${m}" data-action="rep-month" aria-label="Month">
         <select data-action="rep-parish" aria-label="Parish">${parishOptions(ui.repParish, 'All parishes')}</select>
         <select data-action="rep-sort" aria-label="Sort"><option value="name">Sort by name</option><option value="present" ${ui.repSort === 'present' ? 'selected' : ''}>Most present first</option></select>
-        <button data-action="print">${icon('print')} Print</button>
-        <button data-action="export-report">${icon('download')} CSV</button>
+        <button data-action="print">🖨 Print</button>
+        <button data-action="export-report">⬇ CSV</button>
       </div>
     </div>
     ${shown.map(p => {
@@ -948,23 +966,23 @@ function viewSettings() {
 
       <div class="card stack">
         <h3>Parishes / chapels and their Masses</h3>
-        <p class="muted small">Each Mass gets its own team when you shuffle (you can also add Masses and choose which ones to shuffle on the Schedule page), and its own leader account for the mobile app.</p>
+        <p class="muted small" style="margin:0">Each Mass gets its own team when you shuffle (you can also add Masses and choose which ones to shuffle on the Schedule page), and its own leader account for the mobile app.</p>
         ${parishes().map(p => `<div class="parish-cfg">
           <div class="row"><input value="${esc(p.name)}" data-action="parish-name" data-p="${p.id}" aria-label="Parish name" style="font-weight:600">
             <button class="sm" data-action="add-mass" data-p="${p.id}" ${p.masses.length >= 8 ? 'disabled' : ''}>+ Mass</button>
             <button class="sm danger" data-action="del-parish" data-p="${p.id}">Remove</button></div>
-          <div class="row" style="margin-top:8px">${p.masses.map((m, i) => `<span class="chip">
+          <div class="row" style="margin-top:8px">${p.masses.map((m, i) => `<span class="chip" style="padding:3px 4px 3px 10px">
             <b class="small">${massName(i)}</b>
-            <select data-action="mass-day" data-p="${p.id}" data-m="${m.id}" aria-label="Day">${DAY_NAMES.map((d, di) => `<option value="${di}" ${di === m.day ? 'selected' : ''}>${d.slice(0, 3)}</option>`).join('')}</select>
-            <input type="time" value="${m.time}" data-action="mass-time" data-p="${p.id}" data-m="${m.id}" aria-label="Time">
-            <button title="Remove this Mass" data-action="del-mass" data-p="${p.id}" data-m="${m.id}" aria-label="Remove this Mass">${icon('close')}</button></span>`).join('') || '<span class="muted small">No Masses yet.</span>'}</div>
+            <select data-action="mass-day" data-p="${p.id}" data-m="${m.id}" aria-label="Day" style="padding:2px 4px">${DAY_NAMES.map((d, di) => `<option value="${di}" ${di === m.day ? 'selected' : ''}>${d.slice(0, 3)}</option>`).join('')}</select>
+            <input type="time" value="${m.time}" data-action="mass-time" data-p="${p.id}" data-m="${m.id}" aria-label="Time" style="padding:2px 4px">
+            <button title="Remove this Mass" data-action="del-mass" data-p="${p.id}" data-m="${m.id}">×</button></span>`).join('') || '<span class="muted small">No Masses yet.</span>'}</div>
         </div>`).join('')}
         <div><button data-action="add-parish">+ Add parish / chapel</button></div>
       </div>
 
       <div class="card stack">
         <h3>Mass leader accounts (mobile app)</h3>
-        <p class="muted small">Leaders log in on their phone at <b>${esc(ui.info ? `${ui.info.baseUrl}/app` : '/app')}</b> and scan the servers' QR cards.</p>
+        <p class="muted small" style="margin:0">Leaders log in on their phone at <b>${esc(ui.info ? `${ui.info.baseUrl}/app` : '/app')}</b> and scan the servers' QR cards.</p>
         <div class="row" style="align-items:flex-start">
           <div class="qr-box small-qr" id="appQr">${ui.appQr || '<span class="muted small">…</span>'}</div>
           <ul class="list" style="flex:1; min-width:260px">${state.leaders.length ? state.leaders.map(l => `<li><span><b>${esc(l.username)}</b> <span class="muted small">${esc(parishName(l.parish))} — ${esc(massLabel(l.parish, l.mass))}</span></span>
@@ -992,7 +1010,7 @@ function viewSettings() {
 
       <div class="card stack">
         <h3>Link used in QR codes</h3>
-        <p class="muted small">Phones must be able to open this address. On the church Wi-Fi it's this computer's network address; if you host the system online, put the website address here.
+        <p class="muted small" style="margin:0">Phones must be able to open this address. On the church Wi-Fi it's this computer's network address; if you host the system online, put the website address here.
           <b>Re-print QR cards after changing it.</b></p>
         <div><label for="publicUrl">Public address (leave blank to detect automatically)</label>
           <input id="publicUrl" placeholder="${esc(ui.info?.lan?.[0] || 'https://your-site.example.com')}" value="${esc(st.publicUrl || '')}" data-action="public-url" style="width:100%; max-width:420px"></div>
@@ -1016,10 +1034,10 @@ function viewSettings() {
 
       <div class="card stack">
         <h3>Backup &amp; data</h3>
-        <p class="muted small">Everything is stored on the server in <code>data/db.json</code>. Export a backup regularly.</p>
+        <p class="muted small" style="margin:0">Everything is stored on the server in <code>data/db.json</code>. Export a backup regularly.</p>
         <div class="row">
-          <button data-action="export-json">${icon('download')} Export backup</button>
-          <label class="btn" style="margin:0; cursor:pointer">${icon('upload')} Import backup<input type="file" accept="application/json,.json" data-action="import-json" hidden></label>
+          <button data-action="export-json">⬇ Export backup</button>
+          <label class="btn" style="margin:0; cursor:pointer">⬆ Import backup<input type="file" accept="application/json,.json" data-action="import-json" hidden></label>
           <button class="danger" data-action="reset">Erase all ministry data</button>
         </div>
       </div>
@@ -1345,7 +1363,7 @@ document.addEventListener('click', async e => {
       if ((state.schedules[p.id] || []).some(s => s.from === from) && !confirm(`Teams starting ${niceDate(from)} already exist for ${p.name}. Replace them?`)) return;
       const skip = ui.shSkip[p.id] || [];
       const left = shuffleParish(p.id, from, p.masses.map(m => m.id).filter(id => !skip.includes(id)));
-      if (left !== false) toast(`${p.name} shuffled. Teams start ${niceDate(from)}.${left ? ` ${left} server(s) left out because the Masses are full.` : ''}`);
+      if (left !== false) toast(`${p.name} shuffled ✔ — teams start ${niceDate(from)}.${left ? ` ${left} server(s) left out because the Masses are full.` : ''}`);
       break;
     }
     case 'unassign': {
@@ -1450,7 +1468,7 @@ document.addEventListener('click', async e => {
       if (!confirm('Approve all waiting records as Present?')) return;
       for (const x of pendingList()) await api('POST', '/api/approve', { key: x.key, id: x.id, approve: true }).catch(() => {});
       state = await api('GET', '/api/state');
-      toast('All approved.');
+      toast('All approved ✔');
       break;
     }
 
@@ -1664,7 +1682,7 @@ document.addEventListener('change', e => {
         if (!Array.isArray(data.servers)) throw new Error('bad');
         if (!confirm('Replace all current ministry data with this backup?')) return;
         applySnapshot(await api('PUT', '/api/import', data));
-        toast('Backup imported.');
+        toast('Backup imported ✔');
       }).catch(() => toast('That file is not a valid backup.'));
       return;
     }
@@ -1730,7 +1748,7 @@ document.addEventListener('submit', async e => {
     try {
       const r = await api('POST', `/api/meetings/${ui.meetId}/mark`, { code, s: 'P' });
       applySnapshot(r);
-      toast(`${r.server?.name || 'Server'} — Present`);
+      toast(`✔ ${r.server?.name || 'Server'} — Present`);
     } catch (err) { toast(err.message); }
     const box = document.querySelector('form[data-form="meet-code"] input[name=code]') || input;
     box.value = ''; box.focus(); // ready for the next card (handheld scanners type the code + Enter)
