@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Altar Server Check-in</title>
-  <meta name="theme-color" content="#b7191c">
+  <meta name="theme-color" content="#8c1418">
   <link rel="manifest" href="leader-manifest.json">
   <link rel="icon" href="logo.png" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="theme.css">
   <script>
     /* tweakcn/shadcn dark mode: adds .dark to <html>. Saved choice wins, else follows the device. */
@@ -31,35 +31,42 @@
   </script>
   <link rel="stylesheet" href="styles.css">
   <style>
-    body { min-height: 100vh; }
-    .wrap { max-width: 480px; margin: 0 auto; padding: 16px 16px 120px; }
-    .lhead { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .wrap { max-width: 480px; margin: 0 auto; padding: 0 16px 120px; }
+    .lhead { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; margin: 0 -16px 16px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
     .lhead img { width: 40px; height: 40px; }
     .lhead h1 { font-size: 1rem; margin: 0; }
-    .login-logo { display: block; width: 110px; height: 110px; margin: 10px auto 6px; }
-    .mass-card { background: var(--primary); color: var(--primary-ink); border-radius: 14px; padding: 14px; }
-    .mass-card .k { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; opacity: .85; }
-    .mass-card b { display: block; font-size: 1.25rem; }
-    .dates { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
-    .dates button { background: rgba(255,255,255,.14); color: inherit; border: 1px solid rgba(255,255,255,.3); white-space: nowrap; padding: 6px 10px; font-size: .85rem; }
-    .dates button.on { background: var(--primary-ink); color: var(--primary); font-weight: 700; }
-    .big { width: 100%; padding: 16px; font-size: 1.1rem; border-radius: 12px; }
+    .login-logo { display: block; width: 120px; height: 120px; margin: 0 auto; }
+    .greet-card { display: flex; flex-direction: column; margin-bottom: 12px; }
+    .greet-card b { font-size: 1.25rem; }
+    .mass-card { background: var(--masthead); color: var(--masthead-ink); border-radius: var(--r); padding: 16px; }
+    .mass-card .k { color: var(--masthead-soft); }
+    .mass-card b { display: block; font-size: 1.375rem; line-height: 1.25; }
+    .dates { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
+    .dates button { flex: none; background: transparent; color: inherit; border-color: rgb(255 255 255 / .4); font-size: .875rem; padding: 0 10px; }
+    .dates button:hover { background: rgb(255 255 255 / .14); }
+    .dates button.on { background: #fff; color: oklch(0.42 0.155 26); border-color: #fff; font-weight: 700; }
+    .dates button:focus-visible { outline-color: #fff; outline-offset: -4px; }
+    .big { width: 100%; height: 52px; font-size: 1.0625rem; }
     .scanbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); }
-    .scanbar .inner { max-width: 480px; margin: 0 auto; display: flex; gap: 8px; }
+    .scanbar .inner { max-width: 448px; margin: 0 auto; }
     .row-l { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
-    .row-l:last-child { border-bottom: 0; }
-    .row-l .who b { display: block; }
+    .row-l:first-child { padding-top: 0; }
+    .row-l:last-child { border-bottom: 0; padding-bottom: 0; }
+    .row-l .who { min-width: 0; }
+    .row-l .who b { display: block; font-weight: 600; }
     .row-l .acts { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
-    .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
-    .sheet { background: var(--surface); width: 100%; max-width: 480px; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
-    .result-icon { font-size: 3.2rem; text-align: center; line-height: 1.1; }
-    .who-box { background: var(--surface-2); border-radius: 12px; padding: 12px; text-align: center; margin: 10px 0; }
-    .who-box b { font-size: 1.2rem; display: block; }
-    .cam { position: relative; background: #000; border-radius: 14px; overflow: hidden; aspect-ratio: 1; }
+    .row-l .acts button { height: 40px; }
+    .row-l .acts button.square { width: 40px; }
+    .sheet-bg { position: fixed; inset: 0; background: rgb(0 0 0 / .55); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+    .sheet { background: var(--surface); width: 100%; max-width: 480px; border-radius: 10px 10px 0 0; padding: 20px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
+    .result-icon { font-size: 3.25rem; text-align: center; line-height: 1; margin-bottom: 8px; }
+    .who-box { border: 1px solid var(--border); border-width: 1px 0; padding: 12px 0; text-align: center; margin: 14px 0; }
+    .who-box b { font-size: 1.25rem; display: block; }
+    .cam { position: relative; background: #000; border-radius: var(--r); overflow: hidden; aspect-ratio: 1; }
     .cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .cam .frame { position: absolute; inset: 14%; border: 3px solid rgba(255,255,255,.9); border-radius: 16px; box-shadow: 0 0 0 999px rgba(0,0,0,.35); }
+    .cam .frame { position: absolute; inset: 14%; border: 3px solid rgb(255 255 255 / .9); box-shadow: 0 0 0 999px rgb(0 0 0 / .35); }
     .ok { color: var(--ok); } .warnc { color: var(--warn); } .err { color: var(--bad); }
-    .section-t { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 0 4px; }
+    .section-t { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 0 8px; }
   </style>
 </head>
 <body>
@@ -69,6 +76,8 @@
 
 <script>
 'use strict';
+/* One icon from icons.svg. Decorative: the button's text or aria-label carries the meaning. */
+const icon = name => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"/></svg>`;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -110,7 +119,7 @@ function showLogin(msg) {
       <div><label for="u">User name</label><input id="u" autocomplete="username" autocapitalize="none" required style="width:100%; padding:12px"></div>
       <div><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required style="width:100%; padding:12px"></div>
       <button class="primary big" type="submit">Log in</button>
-      <p class="muted small" style="text-align:center; margin:0">Admins/secretaries: <a href="/">open the admin website</a></p>
+      <p class="muted small" style="text-align:center">Admins/secretaries: <a href="/">open the admin website</a></p>
     </form>`;
   $('#loginForm').onsubmit = async e => {
     e.preventDefault();
@@ -141,12 +150,12 @@ function render() {
       <div class="who"><b>${esc(r.name)}</b><span class="muted small">${esc(r.role)}${r.onTeam ? '' : ` · ${esc(r.parish)}`}${r.record?.at && r.record.s === 'P' ? ` · ${timeOf(r.record.at)}` : ''}</span>
         ${r.record?.reason ? `<div class="muted small">“${esc(r.record.reason)}”</div>` : ''}</div>
       <div class="acts">${PILL(r.record)}
-        ${!locked && r.record ? `<button class="sm" data-undo="${r.id}" aria-label="Undo">↶</button>` : ''}
+        ${!locked && r.record ? `<button class="sm square" data-undo="${r.id}" aria-label="Undo the record for ${esc(r.name)}">${icon('undo')}</button>` : ''}
         ${!locked && !r.record && r.onTeam ? `<button class="sm" data-excuse="${r.id}">Excuse</button>` : ''}</div>
     </div>`;
 
   $('#app').innerHTML = `
-    <div class="lhead"><img src="logo.png" alt=""><div style="flex:1"><h1>${esc(v.ministry)}</h1><span class="muted small">👤 ${esc(v.leader)}</span></div>
+    <div class="lhead"><img src="logo.png" alt=""><div style="flex:1"><h1>${esc(v.ministry)}</h1><span class="muted small">${esc(v.leader)}</span></div>
       <button class="sm" id="logout">Log out</button></div>
     <div class="greet-card"><b>${greeting()}, ${esc(v.leader)}</b>
       ${locked ? '<span class="muted small">Report sent. God bless.</span>' : v.date === v.today ? '<span class="muted small">Ready for Mass?</span>' : ''}</div>
@@ -156,18 +165,21 @@ function render() {
       <span>${longDate(v.date)}${v.date === v.today ? ' (today)' : ''}</span>
       <div class="dates">${v.dates.map(d => `<button data-date="${d}" class="${d === v.date ? 'on' : ''}">${niceDate(d)}</button>`).join('')}</div>
     </div>
-    ${locked ? `<div class="card" style="margin-top:12px; border-color:var(--ok)"><b class="ok">✔ Report submitted</b>
+    ${locked ? `<div class="card" style="margin-top:12px; border-color:var(--ok)"><b class="ok">Report submitted</b>
       <div class="muted small">${new Date(v.submitted.at).toLocaleString()} — ${v.submitted.present} present, ${v.submitted.excused} excused, ${v.submitted.absent} absent${v.submitted.pending ? `, ${v.submitted.pending} waiting for approval` : ''}. Ask the admin for changes.</div></div>` : ''}
     ${!v.hasSchedule ? '<div class="msg-warn" style="margin-top:12px">No team has been assigned for this date yet. Everyone you scan will need a reason and admin approval.</div>' : ''}
     <div class="section-t"><h3>Team (${team.length})</h3><span class="muted small">${present} present · ${waiting} waiting</span></div>
     <div class="card">${team.length ? team.map(rowHtml).join('') : '<p class="muted small">No servers assigned.</p>'}</div>
     ${others.length ? `<div class="section-t"><h3>Served from other teams</h3><span class="muted small">needs admin approval</span></div><div class="card">${others.map(rowHtml).join('')}</div>` : ''}
     ${!locked ? `<div style="margin-top:16px" class="stack">
-      ${v.allowManualPick ? '<button class="big" id="pick">☰ Choose from list</button>' : ''}
-      <button class="big" id="submit" ${v.date > v.today ? 'disabled' : ''}>📤 Submit report to admin / secretary</button>
-      <p class="muted small" style="text-align:center; margin:0">${v.date > v.today ? 'You can record excuses ahead of time. Submit on the day of the Mass.' : 'Submit once, after the Mass. Team members not scanned or excused will be marked Absent.'}</p>
+      ${v.allowManualPick ? '<button class="big" id="pick">Choose from list</button>' : ''}
+      <button class="big" id="submit" ${v.date > v.today ? 'disabled' : ''}>Submit report to admin / secretary</button>
+      <p class="muted small" style="text-align:center">${v.date > v.today ? 'You can record excuses ahead of time. Submit on the day of the Mass.' : 'Submit once, after the Mass. Team members not scanned or excused will be marked Absent.'}</p>
     </div>` : ''}
-    ${!locked ? `<div class="scanbar"><div class="inner"><button class="primary big" id="scan">📷 Scan QR card</button></div></div>` : ''}`;
+    ${!locked ? `<div class="scanbar"><div class="inner"><button class="primary big" id="scan">${icon('scan')} Scan QR card</button></div></div>` : ''}`;
+  // Keep the chosen date in view when the row of dates is wider than the phone.
+  const dates = $('.dates'), on = $('.dates .on');
+  if (on) dates.scrollLeft = on.offsetLeft - dates.offsetLeft - (dates.clientWidth - on.offsetWidth) / 2;
 }
 
 async function load(d) {
@@ -277,7 +289,7 @@ async function recordScan(code, reason) {
     showScanResult(r, code);
   } catch (e) {
     closeSheet();
-    sheet(`<div class="result-icon err">⚠</div><h3 style="text-align:center">Can't record</h3><p style="text-align:center" class="muted">${esc(e.message)}</p>
+    sheet(`<div class="result-icon err">${icon('warning')}</div><h3 style="text-align:center">Can't record</h3><p style="text-align:center" class="muted">${esc(e.message)}</p>
       <button class="primary big" id="again">Scan again</button>`);
     $('#again').onclick = () => { closeSheet(); openScanner(); };
   } finally { busy = false; }
@@ -291,7 +303,7 @@ function showScanResult(r, code) {
   closeSheet();
   if (r.view) { view = r.view; render(); }
   if (r.needReason) {
-    sheet(`<div class="result-icon warnc">✋</div>
+    sheet(`<div class="result-icon warnc">${icon('warning')}</div>
       ${whoBox(r.server)}
       <p class="small"><b>${esc(r.server.name)}</b> is not on this Mass's team. Write why they are serving here. The record stays <b>pending</b> until the admin/secretary approves it.</p>
       <form id="reasonForm" class="stack">
@@ -306,10 +318,10 @@ function showScanResult(r, code) {
   }
   const rec = r.record;
   const pending = rec?.pending;
-  sheet(`<div class="result-icon ${pending ? 'warnc' : 'ok'}">${pending ? '⏳' : '✔'}</div>
+  sheet(`<div class="result-icon ${pending ? 'warnc' : 'ok'}">${pending ? icon('clock') : icon('check')}</div>
     <h3 style="text-align:center">${r.already ? 'Already recorded' : pending ? 'Saved — pending approval' : 'Present!'}</h3>
     ${whoBox(r.server)}
-    <button class="primary big" id="next">📷 Scan next</button>
+    <button class="primary big" id="next">${icon('scan')} Scan next</button>
     <button class="big" style="margin-top:8px" id="done">Done</button>`);
   $('#next').onclick = () => { closeSheet(); openScanner(); };
   $('#done').onclick = closeSheet;
@@ -366,7 +378,7 @@ async function submitReport() {
     + (missing.length ? `These will be marked ABSENT:\n• ${missing.map(r => r.name).join('\n• ')}\n\n` : '')
     + 'After submitting, only the admin can make changes.';
   if (!confirm(msg)) return;
-  try { const r = await call('POST', '/api/leader/submit', { date }); view = r.view; render(); toast('Report submitted ✔ The admin has been notified.'); }
+  try { const r = await call('POST', '/api/leader/submit', { date }); view = r.view; render(); toast('Report submitted. The admin has been notified.'); }
   catch (e) { toast(e.message); }
 }
 
