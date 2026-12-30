@@ -295,6 +295,62 @@ describe('Monthly statistics', () => {
   });
 });
 
+describe('Analytics', () => {
+  it('splits a range into weeks (Sunday to Saturday) or months, and the period before it', () => {
+    const { app } = fresh();
+    const w = plain(app.rangePeriods('w12', '2026-12-30'));
+    assert.equal(w.length, 12);
+    assert.deepEqual([w[11].from, w[11].to, w[0].from], ['2026-12-27', '2027-01-02', '2026-10-11']);
+    assert.equal(plain(app.rangePeriods('w12', '2026-12-30', 1))[11].to, '2026-10-10');
+    const m = plain(app.rangePeriods('m6', '2026-02-15'));
+    assert.deepEqual([m[0].from, m[5].from], ['2025-09-01', '2026-02-01']);
+  });
+  it('works out counts and the attendance rate, by parish and Mass, without pending records', () => {
+    const { app } = fresh();
+    app.state.attendance = {
+      '2026-11-01#agusan#m1': { a: { s: 'P' }, b: { s: 'P' }, c: { s: 'A' }, d: { s: 'P', pending: true } },
+      '2026-11-07#tablon#m1': { e: { s: 'E' } },
+      '2026-11-08#agusan#m2': { a: { s: 'A' } },
+    };
+    assert.deepEqual(plain(app.periodStats('2026-11-01', '2026-11-07')), { P: 2, A: 1, E: 1, total: 4, rate: 50 });
+    assert.equal(app.periodStats('2026-11-01', '2026-11-30', 'agusan').total, 4);
+    assert.equal(app.periodStats('2026-11-01', '2026-11-30', 'agusan', 'm2').rate, 0);
+    assert.equal(app.periodStats('2026-12-01', '2026-12-31').rate, null);
+  });
+  it('uses round whole-number axis steps that cover the highest value', () => {
+    const { app } = fresh();
+    for (const max of [0, 1, 3, 4, 7, 23, 100, 101, 999]) {
+      const t = plain(app.axisTicks(max));
+      assert.ok(t[t.length - 1] >= max && t.length <= 6 && t.every(Number.isInteger), `${max}: ${t}`);
+    }
+  });
+  it('breaks the line where there are no records', () => {
+    const { app } = fresh();
+    const points = ['a', 'b', 'c', 'd'].map(l => ({ label: l, full: l }));
+    const html = app.lineChart({ title: 't', points, series: [{ name: 'Rate', c: 1, values: [50, null, 60, 70] }], ticks: [0, 100] });
+    assert.equal(/ d="([^"]*)"/.exec(html)[1].match(/M/g).length, 2);
+    assert.doesNotMatch(html, /NaN|undefined/);
+  });
+  it('shows a period without records as a gap, not as zero', () => {
+    const { app } = fresh();
+    const [now, , before] = plain(app.rangePeriods('w12')).reverse();
+    app.state.attendance = { [`${now.from}#agusan#m1`]: { a: { s: 'P' } }, [`${before.from}#agusan#m1`]: { a: { s: 'P' } } };
+    for (const [, d] of app.viewAnalytics().matchAll(/<path class="c\d" d="([^"]*)"/g)) assert.equal(d.match(/M/g).length, 2);
+  });
+  it('shows the page with and without records, and escapes parish names', () => {
+    const { app } = fresh();
+    assert.match(app.viewAnalytics(), /No attendance records in this period yet/);
+    app.state.settings.parishes[0].name = '<b>X</b>';
+    app.state.attendance = { [`${app.ymd(new Date())}#agusan#m1`]: { a: { s: 'P' } } };
+    for (const pid of ['', 'agusan']) {
+      app.ui.anParish = pid;
+      const html = app.viewAnalytics();
+      assert.match(html, /100%/);
+      assert.doesNotMatch(html, /<b>X<\/b>|NaN|undefined/);
+    }
+  });
+});
+
 describe('Excuse rule (2 excuses = 1 absence)', () => {
   it('counts every 2 excuses as 1 absence by default, rounding down', () => {
     const { app } = fresh();

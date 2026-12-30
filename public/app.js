@@ -50,6 +50,7 @@ const ui = {
   schParish: null, schEntry: null,
   attParish: null, attDate: todayStr(),
   logsOpen: false, logParish: null, logFrom: '', logTo: '',
+  anRange: 'w12', anParish: '', anTable: false,
   repMonth: thisMonth(), repParish: '', repSort: 'name',
   meetId: null, meetParish: '', meetSearch: '', meetYear: todayStr().slice(0, 4),
   info: null, admins: null, appQr: null,
@@ -312,7 +313,7 @@ function render() {
   const pend = pendingList().length;
   const badge = document.getElementById('pendingBadge');
   badge.hidden = !pend; badge.textContent = pend;
-  const views = { dashboard: viewDashboard, roster: viewRoster, schedule: viewSchedule, attendance: viewAttendance, meetings: viewMeetings, approvals: viewApprovals, reports: viewReports, settings: viewSettings };
+  const views = { dashboard: viewDashboard, analytics: viewAnalytics, roster: viewRoster, schedule: viewSchedule, attendance: viewAttendance, meetings: viewMeetings, approvals: viewApprovals, reports: viewReports, settings: viewSettings };
   const view = document.getElementById('view');
   view.innerHTML = views[ui.tab]();
   if (ui.tab === 'settings') loadSettingsExtras();
@@ -373,6 +374,7 @@ function viewDashboard() {
       </div>
       <div class="card">
         <h3>Every month</h3>
+        ${countsChart(months.map(monthPeriod))}
         <div class="table-wrap"><table>
           <thead><tr><th>Month</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Excused</th></tr></thead>
           <tbody>${months.map(mm => { const t = monthStats(mm).tot; return `<tr${mm === m ? ' class="hl"' : ''}><td>${monthLabel(mm)}</td><td class="num">${t.P}</td><td class="num">${t.A}</td><td class="num">${t.E}</td></tr>`; }).join('')}</tbody>
@@ -389,6 +391,145 @@ function viewDashboard() {
         : '<p class="muted small">Leader submissions, approvals and status changes will show up here.</p>'}
     </div>`;
 }
+
+/* ----- Analytics ----- */
+const SERIES = [{ k: 'P', name: 'Present', c: 1 }, { k: 'A', name: 'Absent', c: 2 }, { k: 'E', name: 'Excused', c: 3 }];
+const RANGES = { w12: 'Last 12 weeks', m6: 'Last 6 months', m12: 'Last 12 months' };
+const shortDate = s => parse(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const pct = v => (v == null ? '–' : `${Math.round(v)}%`);
+
+const monthPeriod = m => ({ from: `${m}-01`, to: `${m}-31`, label: parse(`${m}-01`).toLocaleDateString('en-US', { month: 'short' }), full: monthLabel(m) });
+
+/** The weeks (Sunday to Saturday) or months of a range, oldest first. back = 1 gives the same length just before it. */
+function rangePeriods(range, today = todayStr(), back = 0) {
+  const n = Number(range.slice(1));
+  if (range[0] === 'm') return Array.from({ length: n }, (_, i) => monthPeriod(shiftMonth(today.slice(0, 7), i - n + 1 - back * n)));
+  const sunday = addDays(today, -parse(today).getDay());
+  return Array.from({ length: n }, (_, i) => {
+    const from = addDays(sunday, 7 * (i - n + 1 - back * n)), to = addDays(from, 6);
+    return { from, to, label: shortDate(from), full: `${shortDate(from)} – ${shortDate(to)}` };
+  });
+}
+
+/** Counts between two dates (inclusive), by where the Mass was held. rate = Present out of all records, in %; null if none. */
+function periodStats(from, to, parish = '', mass = '') {
+  const t = { P: 0, A: 0, E: 0 };
+  for (const [key, rec] of Object.entries(state.attendance)) {
+    const k = splitKey(key);
+    if (k.date < from || k.date > to || (parish && k.parish !== parish) || (mass && k.mass !== mass)) continue;
+    for (const r of Object.values(rec)) if (!r.pending && STATUS[r.s]) t[r.s]++;
+  }
+  const total = t.P + t.A + t.E;
+  return { ...t, total, rate: total ? (t.P / total) * 100 : null };
+}
+
+/** Round axis steps (0, 5, 10 …) that cover max, always whole numbers. */
+function axisTicks(max) {
+  const raw = Math.max(max, 1) / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = Math.max(1, [1, 2, 5, 10].map(x => x * mag).find(x => x >= raw));
+  return Array.from({ length: Math.ceil(Math.max(max, 1) / step) + 1 }, (_, i) => i * step);
+}
+
+/**
+ * Line graph. points: [{ label, full }], series: [{ name, c (color 1-3), values: [number|null] }].
+ * null = no records: the line breaks there. Hovering, tapping or tabbing to a point shows its numbers.
+ */
+function lineChart({ title, points, series, ticks, fmt = String }) {
+  const n = points.length, top = ticks[ticks.length - 1];
+  const y = v => 100 - (v / top) * 100;
+  const x = i => ((i + .5) / n) * 100;
+  const every = n > 6 ? 3 : 1;
+  const paths = series.map(s => {
+    let d = '', pen = false;
+    s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(2)} ${y(v).toFixed(2)}`; pen = true; });
+    return `<path class="c${s.c}" d="${d}"/>`;
+  }).reverse().join('');
+  const ends = series.map(s => ({ name: s.name, v: s.values[n - 1] })).filter(e => e.v != null).sort((a, b) => a.v - b.v);
+  const apart = ends.every((e, i) => !i || y(ends[i - 1].v) - y(e.v) >= 11);
+  const cols = points.map((p, i) => {
+    const dots = series.map(s => {
+      const v = s.values[i];
+      if (v == null) return '';
+      const alone = s.values[i - 1] == null && s.values[i + 1] == null;
+      return `<i class="dot-pt c${s.c}${alone || i === n - 1 ? ' on' : ''}" style="top:${y(v).toFixed(2)}%"></i>`;
+    }).reverse().join('');
+    const say = series.map(s => `${s.name} ${s.values[i] == null ? 'no records' : fmt(s.values[i])}`).join(', ');
+    return `<div class="pt${i >= n / 2 ? ' flip' : ''}" tabindex="0" role="img" aria-label="${esc(`${p.full}: ${say}`)}">${dots}
+      <div class="tip"><span>${esc(p.full)}</span>${series.every(s => s.values[i] == null) ? '<div><b>No records</b></div>' : series.map(s => `<div><i class="key c${s.c}"></i><b>${s.values[i] == null ? 'No records' : fmt(s.values[i])}</b> ${esc(s.name)}</div>`).join('')}</div></div>`;
+  }).join('');
+  return `<figure class="chart" role="group" aria-label="${esc(title)}">
+    ${series.length > 1 ? `<figcaption class="legend">${series.map(s => `<span><i class="key c${s.c}"></i>${esc(s.name)}</span>`).join('')}</figcaption>` : ''}
+    <div class="plot${apart && ends.length ? (series.length > 1 ? ' has-ends' : ' has-end') : ''}">
+      ${ticks.map(t => `<div class="gl" style="top:${y(t)}%"><span>${fmt(t)}</span></div>`).join('')}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
+      <div class="pts">${cols}</div>
+      ${apart ? ends.map(e => `<span class="end" style="top:${y(e.v).toFixed(2)}%">${series.length > 1 ? esc(e.name) : fmt(e.v)}</span>`).join('') : ''}
+      <div class="xs" aria-hidden="true">${points.map((p, i) => `<span>${(n - 1 - i) % every ? '' : esc(p.label)}</span>`).join('')}</div>
+    </div>
+  </figure>`;
+}
+
+const NO_RECORDS = '<p class="muted small">No attendance records in this period yet. The graph fills in as leaders submit their Mass reports.</p>';
+
+function countsChart(periods, parish = '') {
+  const st = periods.map(p => periodStats(p.from, p.to, parish));
+  if (!st.some(s => s.total)) return NO_RECORDS;
+  return lineChart({
+    title: 'Present, Absent and Excused over time', points: periods,
+    series: SERIES.map(s => ({ ...s, values: st.map(t => (t.total ? t[s.k] : null)) })),
+    ticks: axisTicks(Math.max(...st.flatMap(t => [t.P, t.A, t.E]))),
+  });
+}
+
+function rateChart(periods, parish = '') {
+  const st = periods.map(p => periodStats(p.from, p.to, parish));
+  if (!st.some(s => s.total)) return NO_RECORDS;
+  return lineChart({ title: 'Attendance rate over time', points: periods, series: [{ name: 'Attendance rate', c: 1, values: st.map(t => t.rate) }], ticks: [0, 25, 50, 75, 100], fmt: pct });
+}
+
+function rateBars(rows) {
+  return `<ul class="bars">${rows.map(r => `<li>
+    <div class="bar-label"><span>${esc(r.name)}</span><span class="muted small">${r.total ? `${r.P} present of ${r.total}` : 'No records'}</span></div>
+    <div class="bar-line">${r.total ? `<i style="width:${r.rate.toFixed(1)}%"></i><b>${pct(r.rate)}</b>` : ''}</div></li>`).join('')}</ul>`;
+}
+
+function viewAnalytics() {
+  if (ui.anParish && !parishById(ui.anParish)) ui.anParish = '';
+  const periods = rangePeriods(ui.anRange), prev = rangePeriods(ui.anRange, todayStr(), 1);
+  const from = periods[0].from, to = periods[periods.length - 1].to, pid = ui.anParish;
+  const now = periodStats(from, to, pid), before = periodStats(prev[0].from, prev[prev.length - 1].to, pid);
+  const diff = now.total && before.total ? Math.round(now.rate) - Math.round(before.rate) : null;
+  const span = RANGES[ui.anRange].replace('Last ', '');
+  const unit = ui.anRange[0] === 'w' ? 'week' : 'month';
+  const p = pid && parishById(pid);
+  const bars = p ? p.masses.map((m, i) => ({ name: `${massName(i)}, ${DAY_NAMES[m.day]} ${fmtTime(m.time)}`, ...periodStats(from, to, pid, m.id) }))
+    : parishes().map(q => ({ name: q.name, ...periodStats(from, to, q.id) }));
+  return `
+    <div class="section-head">
+      <div><h2>Analytics</h2><div class="muted small">Attendance rate is the share of records marked Present. Pending and archived records are not counted.</div></div>
+      <div class="row">
+        <select data-action="an-range" aria-label="Period">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}" ${k === ui.anRange ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        <select data-action="an-parish" aria-label="Parish filter">${parishOptions(pid, 'All parishes')}</select>
+      </div>
+    </div>
+    <div class="stats four">
+      <div class="stat"><b>${pct(now.rate)}</b><span>Attendance rate${diff == null ? '' : diff ? `, ${diff > 0 ? 'up' : 'down'} ${Math.abs(diff)} point${Math.abs(diff) === 1 ? '' : 's'} from the ${span} before` : `, same as the ${span} before`}</span></div>
+      <div class="stat"><b>${now.P}</b><span>Present</span></div>
+      <div class="stat"><b>${now.A}</b><span>Absent</span></div>
+      <div class="stat"><b>${now.E}</b><span>Excused</span></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Attendance rate by ${unit}</h3>${rateChart(periods, pid)}</div>
+    <div class="grid halves" style="margin-top:14px">
+      <div class="card"><h3>Present, Absent and Excused by ${unit}</h3>${countsChart(periods, pid)}</div>
+      <div class="card"><h3>Attendance rate by ${p ? `Mass, ${esc(p.name)}` : 'parish / chapel'}</h3>${bars.length ? rateBars(bars) : '<p class="muted small">This parish has no Masses yet.</p>'}</div>
+    </div>
+    <details class="card" id="anTable" style="margin-top:14px" ${ui.anTable ? 'open' : ''}><summary>Show the numbers as a table</summary>
+      <div class="table-wrap"><table>
+        <thead><tr><th>${unit === 'week' ? 'Week' : 'Month'}</th><th class="num">Rate</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Excused</th></tr></thead>
+        <tbody>${[...periods].reverse().map(q => { const t = periodStats(q.from, q.to, pid); return `<tr><td>${esc(q.full)}</td><td class="num">${pct(t.rate)}</td><td class="num">${t.P}</td><td class="num">${t.A}</td><td class="num">${t.E}</td></tr>`; }).join('')}</tbody>
+      </table></div></details>`;
+}
+document.addEventListener('toggle', e => { if (e.target.id === 'anTable') ui.anTable = e.target.open; }, true);
 
 /* ----- Roster ----- */
 const parishOptions = (sel, blank) => `${blank ? `<option value="">${blank}</option>` : ''}${parishes().map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`;
@@ -1587,6 +1728,8 @@ document.addEventListener('change', e => {
   if (!action || !state) return;
   const st = state.settings;
   switch (action) {
+    case 'an-range': ui.anRange = el.value; break;
+    case 'an-parish': ui.anParish = el.value; break;
     case 'dash-month-set': if (!el.value) return; ui.dashMonth = el.value; break;
     case 'f-parish': ui.fParish = el.value; break;
     case 'f-role': ui.fRole = el.value; break;

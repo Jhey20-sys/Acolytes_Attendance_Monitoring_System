@@ -1,0 +1,11 @@
+.env
+.env.*
+data
+backup-v2
+node_modules
+test
+Logo
+.vscode
+.github
+*.png
+!public/*.png

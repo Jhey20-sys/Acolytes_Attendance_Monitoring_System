@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "regions": ["sin1"],
+  "functions": {
+    "api/index.js": { "includeFiles": "node_modules/jsqr/dist/jsQR.js" }
+  },
+  "rewrites": [
+    { "source": "/app", "destination": "/leader.html" },
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/s/(.*)", "destination": "/api/index" },
+    { "source": "/vendor/jsQR.js", "destination": "/api/index" }
+  ]
+}

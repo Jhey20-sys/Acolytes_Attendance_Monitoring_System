@@ -2,3 +2,5 @@ node_modules/
 data/
 .env
 backup-v2/
+.vercel/
+.env.local

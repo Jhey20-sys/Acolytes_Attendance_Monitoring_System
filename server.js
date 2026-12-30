@@ -13,6 +13,8 @@
  * Run:  npm install   then   npm start
  * Env:  PORT (default 3000), DATA_DIR (default ./data)
  *       SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  → sync data to Supabase (see supabase/schema.sql)
+ *       SUPABASE_ROW_ID (default main)  → which app_state row to use (e.g. a separate one for testing)
+ *       SERVERLESS=1  → set by api/index.js on Vercel; see "Serverless (Vercel)" near the end
  */
 'use strict';
 
@@ -30,6 +32,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const SESSION_DAYS = 30;
+const SERVERLESS = process.env.SERVERLESS === '1';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth'];
@@ -39,7 +42,7 @@ const ROLES = ['Elders', 'Seniors', 'Juniors'];
 /* ---------------- Storage ---------------- */
 function defaultSettings() {
   let timezone = 'Asia/Manila';
-  try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || timezone; } catch (e) { /* keep default */ }
+  if (!SERVERLESS) try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || timezone; } catch (e) { /* keep default */ }
   return {
     ministry: 'Altar Servers Ministry',
     timezone,
@@ -171,8 +174,14 @@ function hydrate(raw) {
   return db;
 }
 
-const db = loadDb();
+const db = SERVERLESS ? freshDb() : loadDb();
+let dirty = false; // serverless only: this request changed something that must be saved
+function replaceDb(fresh) {
+  for (const k of Object.keys(db)) delete db[k];
+  Object.assign(db, fresh);
+}
 function persist() {
+  if (SERVERLESS) { dirty = true; return; } // saved by handleServerless before the reply is sent
   const json = JSON.stringify(db);
   const tmp = DB_FILE + '.tmp';
   fs.writeFileSync(tmp, json);          // local copy: instant, and a backup if Supabase is unreachable
@@ -198,6 +207,34 @@ const supabase = (() => {
     if (!res.ok) throw new Error(`Supabase load failed (${res.status}): ${await res.text()}`);
     const rows = await res.json();
     return rows.length ? rows[0].data : null;
+  }
+
+  /* The next three are for serverless mode, where several copies of the app can run at once. */
+  async function loadRow() {
+    const res = await fetch(`${endpoint}?id=eq.${encodeURIComponent(ROW)}&select=data,updated_at`, { headers });
+    if (!res.ok) throw new Error(`Supabase load failed (${res.status}): ${await res.text()}`);
+    return (await res.json())[0] || null;
+  }
+
+  /** Create the row only if it doesn't exist yet. */
+  async function createRow(data) {
+    const res = await fetch(`${endpoint}?on_conflict=id`, {
+      method: 'POST',
+      headers: { ...headers, Prefer: 'resolution=ignore-duplicates,return=minimal' },
+      body: JSON.stringify({ id: ROW, data, updated_at: new Date().toISOString() }),
+    });
+    if (!res.ok) throw new Error(`Supabase save failed (${res.status}): ${await res.text()}`);
+  }
+
+  /** Save only if nobody else saved since `since`. Returns false if somebody did. */
+  async function saveRow(data, since) {
+    const res = await fetch(`${endpoint}?id=eq.${encodeURIComponent(ROW)}&updated_at=eq.${encodeURIComponent(since)}&select=id`, {
+      method: 'PATCH',
+      headers: { ...headers, Prefer: 'return=representation' },
+      body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
+    });
+    if (!res.ok) throw new Error(`Supabase save failed (${res.status}): ${await res.text()}`);
+    return (await res.json()).length > 0;
   }
 
   async function push(json) {
@@ -231,7 +268,7 @@ const supabase = (() => {
 
   async function drain() { clearTimeout(timer); await flush(); if (inFlight) await inFlight; }
 
-  return { enabled, url, load, queue, drain, status: () => ({ enabled, lastSync, lastError }) };
+  return { enabled, url, load, loadRow, createRow, saveRow, queue, drain, status: () => ({ enabled, lastSync, lastError }) };
 })();
 
 /* Before starting, replace the local data with what's in Supabase (or upload local data the first time). */
@@ -240,9 +277,7 @@ async function initStorage() {
   try {
     const remote = await supabase.load();
     if (remote) {
-      const fresh = hydrate(remote);
-      for (const k of Object.keys(db)) delete db[k];
-      Object.assign(db, fresh);
+      replaceDb(hydrate(remote));
       console.log(`  Supabase: loaded data from ${supabase.url}`);
     } else {
       console.log(`  Supabase: table is empty — uploading the current local data to ${supabase.url}`);
@@ -1016,7 +1051,69 @@ function seedAccounts() {
   }
   return changed;
 }
-(async () => {
+
+/* ---------------- Serverless (Vercel) ----------------
+ * Vercel may run several copies of this app and can pause one as soon as it replies. So each API request
+ * loads the latest data, runs, and saves BEFORE replying. If another copy saved in between, the request
+ * is run again on the newer data, so no change is overwritten.
+ */
+let queueTail = Promise.resolve(); // `db` is shared, so one API request at a time per copy
+
+/** Run the app on a request, but hold back the reply. Returns the arguments for the real res.end(). */
+function runHeld(req, res) {
+  return new Promise((resolve, reject) => {
+    res.end = (...args) => { resolve(args); return res; };
+    try { app(req, res); } catch (e) { reject(e); }
+  });
+}
+
+async function apiServerless(req, res) {
+  const end = res.end;
+  const sendError = (status, error) => {
+    for (const h of res.getHeaderNames()) res.removeHeader(h);
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    end.call(res, JSON.stringify({ error }));
+  };
+  if (!supabase.enabled) return sendError(503, 'The database is not set up. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.');
+  try {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      if (attempt) await new Promise(r => setTimeout(r, 50 + Math.random() * 150 * attempt));
+      let row = await supabase.loadRow();
+      if (!row) {
+        replaceDb(freshDb());
+        seedAccounts();
+        await supabase.createRow(db);
+        row = await supabase.loadRow();
+        if (!row) throw new Error('Supabase: the new row could not be read back.');
+      }
+      replaceDb(hydrate(row.data));
+      dirty = false;
+      for (const h of res.getHeaderNames()) res.removeHeader(h);
+      res.statusCode = 200;
+      const args = await runHeld(req, res);
+      if (!dirty || await supabase.saveRow(db, row.updated_at)) {
+        res.setHeader('Cache-Control', 'no-store');
+        return end.apply(res, args);
+      }
+    }
+    sendError(503, 'Many people are saving at the same time. Please try again.');
+  } catch (e) {
+    console.error(e);
+    sendError(503, 'The database could not be reached. Nothing was saved. Please try again.');
+  }
+}
+
+function handleServerless(req, res) {
+  if (!req.url.startsWith('/api/')) return app(req, res);
+  const run = queueTail.then(() => apiServerless(req, res));
+  queueTail = run.catch(() => {});
+  return run;
+}
+
+if (SERVERLESS) module.exports = handleServerless;
+else (async () => {
   await initStorage();
   seedAccounts();
   persist();

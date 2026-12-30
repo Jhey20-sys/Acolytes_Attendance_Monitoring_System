@@ -33,22 +33,23 @@ The terminal prints the "same Wi-Fi" address for the leader app. If Windows asks
 ## Admin website
 
 1. **Dashboard** — active / inactive servers, Present / Absent / Excused for the month and for each of the last 6 months, a per-parish breakdown, to-dos (approvals waiting, parishes due for a reshuffle, Masses without a leader account) and notifications.
-2. **Roster** — **Add server**: complete name, parish/chapel (Agusan, Tablon, Puerto), role (Elders, Seniors, Juniors). Status is automatic:
+2. **Analytics** — line graphs of the attendance rate and of Present / Absent / Excused by week or month, and bars comparing parishes (or the Masses of one parish). Choose the period and parish at the top. Hover over, or tap, a graph to see its numbers. The Dashboard also has a line graph of the last 6 months.
+3. **Roster** — **Add server**: complete name, parish/chapel (Agusan, Tablon, Puerto), role (Elders, Seniors, Juniors). Status is automatic:
    **3 absences in a row → Inactive** (every **2 excuses count as 1 absence**, so e.g. Absent, Excused, Excused, Absent also → Inactive), **scanned present again → Active**. Every server has a personal **QR card** (the **QR** button for one card, **Print QR cards** for everyone in the current filter).
    **Import from CSV** adds many servers at once. Columns: `Name`, `Parish` (or `Chapel`), `Role`, and optional `Mass` and `Contact` (use **Template** for a sample).
    With a `Mass` column (e.g. `1st Mass`, `2`, `8:00 AM`, `Sunday 4:00 PM`), each server is also placed on that Mass's team in their chapel's schedule, starting today.
    Names already in the roster are matched instead of duplicated, and chapels or Masses that don't exist yet are created. Everything is saved to the database (Supabase) like any other change.
-3. **Schedule** — each Mass has a team. **Shuffle** each parish separately after the 2nd meeting of the month. The shuffle spreads Elders, Seniors and Juniors evenly and moves people off their previous team.
+4. **Schedule** — each Mass has a team. **Shuffle** each parish separately after the 2nd meeting of the month. The shuffle spreads Elders, Seniors and Juniors evenly and moves people off their previous team.
    You can also move people between teams by hand. Share the schedule with **Save image for Messenger**, **Copy as text**, **Print**, or **Print team QR cards**.
-4. **Attendance** — see and change any mark (P / A / E) per parish and date.
+5. **Attendance** — see and change any mark (P / A / E) per parish and date.
    **Archive / remove logs** opens a panel to clean up old logs (a log is one Mass on one date: its marks and the leader's report). Pick a parish (or all) and a date range, or press **This day**, then:
    **Archive** moves the logs out of Attendance, the Dashboard and Monthly Reports but keeps them, so they can be **downloaded as CSV** or **restored** later; **Delete permanently** erases them (asks twice).
    Archived logs are included in **Settings → Export backup**.
-5. **General Meetings** — attendance for the ministry's general meetings (all parishes and chapels together). **New meeting** (date + title), then mark each server **P / A / E** (an excuse can have a reason), type or scan a server's **QR card code** to mark them Present, and **Mark the rest absent** when done. Filter by parish or search by name; **CSV** or **Print** one meeting.
+6. **General Meetings** — attendance for the ministry's general meetings (all parishes and chapels together). **New meeting** (date + title), then mark each server **P / A / E** (an excuse can have a reason), type or scan a server's **QR card code** to mark them Present, and **Mark the rest absent** when done. Filter by parish or search by name; **CSV** or **Print** one meeting.
    The **Meeting attendance** table totals each server's meetings for a year, with **Counted absences** (absences + 1 for every 2 excuses), most first. Meeting marks are kept apart from Mass attendance and don't change anyone's Active / Inactive status. Included in **Settings → Export backup**.
-6. **Approvals** — servers who served at a Mass they're not assigned to, with the leader's reason. They count as Present only after approval.
-7. **Monthly Reports** — per parish: active and inactive servers with name, parish/chapel, role, and totals of Present / Absent / Excuses, plus **Counted absences** (absences + 1 for every 2 excuses). Sort by "Most present" when choosing servers for big occasions. Print or CSV.
-8. **Settings** — parishes and Mass times, leader accounts (one per Mass), rules (including **Excuses that count as 1 absence**: default 2, set 0 to turn it off), time zone, admin accounts, backup.
+7. **Approvals** — servers who served at a Mass they're not assigned to, with the leader's reason. They count as Present only after approval.
+8. **Monthly Reports** — per parish: active and inactive servers with name, parish/chapel, role, and totals of Present / Absent / Excuses, plus **Counted absences** (absences + 1 for every 2 excuses). Sort by "Most present" when choosing servers for big occasions. Print or CSV.
+9. **Settings** — parishes and Mass times, leader accounts (one per Mass), rules (including **Excuses that count as 1 absence**: default 2, set 0 to turn it off), time zone, admin accounts, backup.
 
 ## Mobile app (Mass leader)
 
@@ -84,16 +85,29 @@ To keep it awake, the workflow `.github/workflows/keep-awake.yml` visits the sit
 
 Other options: any Node.js host, or a parish computer with Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:3000`). Without Supabase, the host needs a persistent disk; set `DATA_DIR` to it.
 
+## Putting it online (Vercel)
+
+Vercel uses `vercel.json` and `api/index.js`. There, every request loads the latest data from Supabase and saves before replying, so several copies can run safely. Supabase is required.
+
+1. In the Vercel project, set the environment variables `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and, for a trial, `SUPABASE_ROW_ID` = `vercel-test` (a separate, empty set of data).
+2. Deploy with `npx vercel`.
+3. A new set of data starts with the sample accounts, so change both passwords right away.
+
+**Don't run Render and Vercel on the same `SUPABASE_ROW_ID`** (the default is `main`). Render keeps its own copy in memory and would overwrite what Vercel saved. To switch for good: stop the Render service first, then remove `SUPABASE_ROW_ID` from Vercel and redeploy.
+
+Vercel limits each request to about 4.5 MB, and wrong-password limits are counted per running copy.
+
 ## Testing
 
 ```
 npm test
 ```
 
-Runs 74 tests with Node's built-in test runner (no extra packages):
+Runs 102 tests with Node's built-in test runner (no extra packages):
 
-- **Unit tests** (`test/unit.test.js`): the admin website's logic without a browser or server: CSV reading and writing, the Mass column, the CSV import with Mass teams, the team shuffle, monthly counts, and date/time helpers.
+- **Unit tests** (`test/unit.test.js`): the admin website's logic without a browser or server: CSV reading and writing, the Mass column, the CSV import with Mass teams, the team shuffle, monthly counts, the analytics numbers and graphs, and date/time helpers.
 - **Smoke tests** (`test/smoke.test.js`): start a real copy of the server and go through the main flows over HTTP: pages and logo, admin and leader logins, saving servers and teams, QR scanning, excuses, submitting a report, approvals, the 3-absences rule, QR card links and logout.
+- **Serverless tests** (`test/serverless.test.js`): run two copies in Vercel mode against a fake database and check that saving at the same time loses nothing.
 
 The smoke tests run the server from a temporary folder with its own empty data file and Supabase sync **off**, so they never touch the real database.
 
@@ -113,6 +127,7 @@ The smoke tests run the server from a temporary folder with its own empty data f
 | `supabase/schema.sql` | Creates the Supabase table |
 | `.env.example` | Template for `.env` (the key stays blank here) |
 | `render.yaml` | Render deployment settings |
+| `vercel.json`, `.vercelignore`, `api/index.js` | Vercel deployment settings and entry point |
 | `test/` | Unit and smoke tests |
 | `Logo/Logo.jpg` | Original logo picture |
 | `data/` | Local data file (not in git) |

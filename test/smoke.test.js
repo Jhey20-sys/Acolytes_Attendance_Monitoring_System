@@ -47,7 +47,7 @@ before(async () => {
   proc.stdout.on('data', d => { output += d; });
   proc.stderr.on('data', d => { output += d; });
   const t0 = Date.now();
-  while (!/is running/.test(output)) {
+  while (!/Supabase sync: /.test(output)) {
     if (Date.now() - t0 > 15000) throw new Error(`Server did not start:\n${output}`);
     await new Promise(r => setTimeout(r, 100));
   }
