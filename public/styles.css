@@ -10,24 +10,27 @@
   --r-sm: calc(var(--radius) * .6);
 
   /* masthead: the Mass panel in the leader app; side: the admin sidebar */
-  --masthead: #2b2b29; --side: #eeeeec;
-  --link: var(--primary);
+  --masthead: #1b2c78; --side: #1b2c78;  /* crest royal blue */
   --masthead-ink: #fff;
-  --masthead-soft: #b9b7b0;
+  --masthead-soft: #bccaf2;
+  --gold: #fbe162;
+  --link: #1d4fa8;
+  --selected: #1d47a0;  /* the chosen button in a group */
 
   /* status colors (not part of the tweakcn palette) */
   --ok: #2a7043;     --ok-bg: #e3f1e7;
   --warn: #875700;   --warn-bg: #fbefd3;
   --bad: var(--destructive);
   --bad-bg: color-mix(in oklab, var(--destructive) 12%, var(--card));
-  --info: #224fa7;   --info-bg: #e3ebfa;  /* logo royal blue */
+  --info: #1d4fa8;   --info-bg: #e3ebfa;
 }
 .dark {
-  --masthead: #262624; --side: #1a1a19;
-  --link: #f0938d;
-  --ok: #6fcf8f;     --ok-bg: #1f3427;
+  --masthead: #14204f; --side: #14204f;
+  --link: #93b5f5;
+  --selected: #3560c8;
+  --ok: #6fcf8f;     --ok-bg: #1b3a34;
   --warn: #f0bf5a;   --warn-bg: #3a2f17;
-  --info: #8fb4f2;   --info-bg: #1c2a48;
+  --info: #93b5f5;   --info-bg: #21335f;
 }
 :root { color-scheme: light; }
 :root.dark { color-scheme: dark; }
@@ -59,20 +62,24 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: var(--r-sm
 }
 
 /* ---------- Sidebar ---------- */
-.topbar { position: fixed; inset: 0 auto 0 0; z-index: 10; width: 248px; display: flex; flex-direction: column; padding: 14px 10px 10px; background: var(--side); border-right: 1px solid var(--border); }
+.topbar { position: fixed; inset: 0 auto 0 0; z-index: 10; width: 248px; display: flex; flex-direction: column; padding: 14px 10px 10px; background: var(--side); color: var(--text); border-right: 1px solid var(--border);
+  /* everything in the blue menu uses light text and gold highlights, in both modes */
+  --text: var(--masthead-ink); --muted-foreground: var(--masthead-soft); --border: rgb(255 255 255 / .16); --surface-2: rgb(255 255 255 / .14); --ring: var(--gold); }
 body:has(> .topbar) { padding-left: 248px; }  /* the leader app has no sidebar */
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; }
-.brand img { width: 38px; height: 38px; }
+.brand img { width: 42px; height: 42px; padding: 2px; border-radius: 8px; background: #fff; }
 .brand h1 { font-size: .9375rem; font-weight: 600; margin: 0; }
 .brand .sub { margin: 0; color: var(--muted-foreground); font-size: .75rem; }
 .tabs { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow: auto; }
 .tabs button { justify-content: flex-start; flex: none; gap: 12px; padding: 0 10px; border: 0; background: none; font-weight: 500; }
 .tabs button .icon { width: 19px; height: 19px; }
 .tabs button:hover, .tabs button.active { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.tabs button.active { color: var(--gold); font-weight: 600; }
 .tabs button:focus-visible { outline-offset: -2px; }
 .tabs .badge { margin-left: auto; }
 .side-foot { display: flex; align-items: center; gap: 4px; padding: 10px 0 0 4px; border-top: 1px solid var(--border); }
 .side-foot #userBox { flex: 1; justify-content: space-between; flex-wrap: nowrap; }
+.topbar .sky { box-shadow: 0 0 0 1px rgb(255 255 255 / .35); }
 .side-foot button { background: transparent; border-color: transparent; }
 body.logged-out { padding-left: 0; }
 body.logged-out .topbar { display: none; }
@@ -135,7 +142,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .pills button:first-child { border-radius: var(--r) 0 0 var(--r); margin-left: 0; }
 .pills button:last-child { border-radius: 0 var(--r) var(--r) 0; }
 .pills button:only-child { border-radius: var(--r); }
-.pills button.on { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.pills button.on { background: var(--selected); color: #fff; border-color: var(--selected); font-weight: 600; }
 
 /* ---------- Form fields ---------- */
 label { display: block; margin-bottom: 4px; font-size: .875rem; font-weight: 500; color: var(--text); }
@@ -159,6 +166,13 @@ input[type=checkbox], input[type=radio] { height: auto; margin: 0 4px 0 0; accen
 .msg-err, .msg-warn { border-radius: var(--r); padding: 10px 12px; font-size: .9375rem; }
 .msg-err { background: var(--bad-bg); color: var(--bad); }
 .msg-warn { background: var(--warn-bg); color: var(--warn); margin-bottom: 14px; }
+
+/* ---------- Verse of the day: same blue and gold as the Mass panel in the leader app ---------- */
+.verse { margin: 0 0 14px; padding: 18px 20px; border-radius: 14px; background: var(--masthead); color: var(--masthead-ink); }
+.verse-label { display: flex; align-items: center; gap: 8px; color: var(--gold); font-size: .875rem; font-weight: 600; }
+.verse blockquote { margin: 10px 0 12px; max-width: 68ch; font-size: 1.1875rem; line-height: 1.5; text-wrap: pretty; }
+.verse figcaption { color: var(--masthead-soft); font-size: .875rem; }
+.verse figcaption b { margin-right: 6px; color: var(--masthead-ink); font-weight: 600; }
 
 /* ---------- Figures: one ruled strip, like a line in a record book ---------- */
 .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
@@ -267,9 +281,9 @@ button.theme-switch { flex: none; width: 56px; height: 40px; padding: 0 2px; bor
 .dark .sky i::after { transform: translate(7px, -4px); }
 
 /* ---------- Charts ---------- */
-/* Series colors checked for color blindness on both card colors. */
-:root { --c1: #257de0; --c2: #f47230; --c3: #00b894; }
-.dark { --c1: #338ced; --c2: #e76624; --c3: #00a888; }
+/* The crest's blue, orange and cyan, checked for color blindness on both card colors. */
+:root { --c1: #1d55c8; --c2: #e8641c; --c3: #0f9fc4; }
+.dark { --c1: #4a78ee; --c2: #e76624; --c3: #0fa9c8; }
 .c1 { --c: var(--c1); } .c2 { --c: var(--c2); } .c3 { --c: var(--c3); }
 .chart { margin: 12px 0 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 14px; font-size: .875rem; color: var(--muted-foreground); }
@@ -332,7 +346,8 @@ summary { cursor: pointer; font-weight: 500; }
 
 @media (max-width: 640px) {
   .userName { display: none; }
-  .card { padding: 14px; }
+  .card, .verse { padding: 14px; }
+  .verse blockquote { font-size: 1.0625rem; }
   main { padding-top: 20px; }
   table { font-size: .875rem; }
   th, td { padding-right: 7px; }
@@ -358,7 +373,7 @@ summary { cursor: pointer; font-weight: 500; }
   body, body:has(> .topbar) { padding-left: 0; background: #fff; color: #000; font-size: 12px; }
   main { padding: 0; max-width: none; }
   .card { break-inside: avoid; border-color: #999; }
-  :root, :root.dark { --c1: #257de0; --c2: #f47230; --c3: #00b894; }
+  :root, :root.dark { --c1: #1d55c8; --c2: #e8641c; --c3: #0f9fc4; }
   .key, .dot-pt, .bar-line i { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .tip { display: none; }
   .grid { grid-template-columns: repeat(2, 1fr); }

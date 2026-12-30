@@ -421,3 +421,12 @@ describe('General meetings', () => {
     assert.match(fresh().app.viewMeetings(), /No general meetings yet/);
   });
 });
+
+describe('verse of the day', () => it('stays the same all day, changes the next day, and every verse gets a turn', () => {
+  const { app } = loadApp();
+  const day = (n, h = 0) => app.verseOf(new Date(2026, 11, 1 + n, h));
+  assert.deepEqual(day(0, 0), day(0, 23));
+  assert.notDeepEqual(day(0), day(1));
+  assert.equal(new Set(app.VERSES.map((_, n) => day(n)[0])).size, app.VERSES.length); // also crosses into the new year
+  for (const [ref, text] of app.VERSES) assert.ok(/\d+:\d+$/.test(ref) && text, ref);
+}));

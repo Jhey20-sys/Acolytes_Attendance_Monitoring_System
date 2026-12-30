@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg">
   <!-- Icon set for both apps. 20 x 20 grid, 1.6 stroke, square ends. Colour and stroke come from .icon in styles.css. -->
   <symbol id="chart" viewBox="0 0 20 20"><path d="M3 3v14h14M6 12.5l3.5-4 3 2.5L17 5.5"/></symbol>
+  <symbol id="book" viewBox="0 0 20 20"><path d="M10 5.5C8 4 5.5 3.5 2.5 3.8v11.7c3-.3 5.5.2 7.5 1.7 2-1.5 4.5-2 7.5-1.7V3.8C14.5 3.5 12 4 10 5.5zM10 5.5v11.7"/></symbol>
   <symbol id="print" viewBox="0 0 20 20"><path d="M5.5 7V2.5h9V7M5.5 14.5h-3V7h15v7.5h-3M5.5 11.5h9v6h-9z"/></symbol>
   <symbol id="download" viewBox="0 0 20 20"><path d="M10 2.5v10M5.8 8.5l4.2 4.2 4.2-4.2M3 17h14"/></symbol>
   <symbol id="upload" viewBox="0 0 20 20"><path d="M10 13V3M5.8 7l4.2-4.2L14.2 7M3 17h14"/></symbol>

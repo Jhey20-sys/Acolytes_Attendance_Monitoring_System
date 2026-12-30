@@ -320,6 +320,53 @@ function render() {
 }
 
 /* ----- Dashboard ----- */
+/* Verse of the day, one per day in turn. World English Bible, Catholic edition (public domain, ebible.org). */
+const VERSES = [
+  ['Mark 10:45', 'For the Son of Man also came not to be served but to serve, and to give his life as a ransom for many.'],
+  ['Psalm 100:2', 'Serve the LORD with gladness. Come before his presence with singing.'],
+  ['Joshua 24:15', 'As for me and my house, we will serve the LORD.'],
+  ['1 Peter 4:10', 'As each has received a gift, employ it in serving one another, as good managers of the grace of God in its various forms.'],
+  ['Matthew 5:16', 'Let your light shine before men, that they may see your good works and glorify your Father who is in heaven.'],
+  ['John 12:26', 'If anyone serves me, let him follow me. Where I am, there my servant will also be. If anyone serves me, the Father will honor him.'],
+  ['Psalm 84:10', 'For a day in your courts is better than a thousand. I would rather be a doorkeeper in the house of my God, than to dwell in the tents of wickedness.'],
+  ['1 Timothy 4:12', 'Let no man despise your youth; but be an example to those who believe, in word, in your way of life, in love, in spirit, in faith, and in purity.'],
+  ['Galatians 5:13', 'Through love be servants to one another.'],
+  ['Psalm 122:1', 'I was glad when they said to me, “Let’s go to the LORD’s house!”'],
+  ['Matthew 18:20', 'For where two or three are gathered together in my name, there I am in the middle of them.'],
+  ['1 Corinthians 15:58', 'Therefore, my beloved brothers, be steadfast, immovable, always abounding in the Lord’s work, because you know that your labor is not in vain in the Lord.'],
+  ['Isaiah 6:8', 'I heard the Lord’s voice, saying, “Whom shall I send, and who will go for us?” Then I said, “Here I am. Send me!”'],
+  ['Philippians 4:13', 'I can do all things through Christ who strengthens me.'],
+  ['Psalm 43:4', 'Then I will go to the altar of God, to God, my exceeding joy. I will praise you on the harp, God, my God.'],
+  ['John 13:14', 'If I then, the Lord and the Teacher, have washed your feet, you also ought to wash one another’s feet.'],
+  ['Luke 16:10', 'He who is faithful in a very little is faithful also in much.'],
+  ['Psalm 141:2', 'Let my prayer be set before you like incense; the lifting up of my hands like the evening sacrifice.'],
+  ['John 6:35', 'Jesus said to them, “I am the bread of life. Whoever comes to me will not be hungry, and whoever believes in me will never be thirsty.”'],
+  ['Romans 12:1', 'Therefore I urge you, brothers, by the mercies of God, to present your bodies a living sacrifice, holy, acceptable to God, which is your spiritual service.'],
+  ['Matthew 11:28', 'Come to me, all you who labor and are heavily burdened, and I will give you rest.'],
+  ['Psalm 27:4', 'One thing I have asked of the LORD, that I will seek after: that I may dwell in the LORD’s house all the days of my life, to see the LORD’s beauty, and to inquire in his temple.'],
+  ['Hebrews 6:10', 'For God is not unrighteous, so as to forget your work and the labor of love which you showed toward his name, in that you served the saints, and still do serve them.'],
+  ['1 John 3:18', 'My little children, let’s not love in word only, or with the tongue only, but in deed and truth.'],
+  ['John 15:5', 'I am the vine. You are the branches. He who remains in me and I in him bears much fruit, for apart from me you can do nothing.'],
+  ['Micah 6:8', 'He has shown you, O man, what is good. What does the LORD require of you, but to act justly, to love mercy, and to walk humbly with your God?'],
+  ['1 Samuel 3:10', 'Speak; for your servant hears.'],
+  ['Joshua 1:9', 'Haven’t I commanded you? Be strong and courageous. Don’t be afraid. Don’t be dismayed, for the LORD your God is with you wherever you go.'],
+  ['Matthew 25:21', 'Well done, good and faithful servant. You have been faithful over a few things, I will set you over many things. Enter into the joy of your lord.'],
+  ['Wisdom 3:9', 'Those who trust him will understand truth. The faithful will live with him in love, because grace and mercy are with his chosen ones.'],
+  ['Psalm 118:24', 'This is the day that the LORD has made. We will rejoice and be glad in it!'],
+];
+/** The verse for a date (default: today on this device). Everyone sees the same one that day. */
+function verseOf(d = new Date()) {
+  return VERSES[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % VERSES.length];
+}
+function verseCard() {
+  const [ref, text] = verseOf();
+  return `<figure class="verse no-print">
+      <div class="verse-label">${icon('book')} Verse of the day</div>
+      <blockquote>${esc(text)}</blockquote>
+      <figcaption><b>${esc(ref)}</b> World English Bible</figcaption>
+    </figure>`;
+}
+
 function viewDashboard() {
   const m = ui.dashMonth;
   const { tot } = monthStats(m);
@@ -355,6 +402,7 @@ function viewDashboard() {
         <button data-action="dash-month" data-d="1" aria-label="Next month" class="square">${icon('right')}</button>
       </div>
     </div>
+    ${verseCard()}
     <div class="stats">
       <div class="stat"><b>${active}</b><span>Active servers</span></div>
       <div class="stat ${inactive ? 'bad' : ''}"><b>${inactive}</b><span>Inactive servers</span></div>
@@ -724,34 +772,36 @@ async function scheduleImage(pid, entry) {
   const font = (w, s) => `${w} ${s}px "Hanken Grotesk", system-ui, "Segoe UI", Roboto, sans-serif`;
   const title = (w, s) => `${w} ${s}px "Hanken Grotesk", system-ui, "Segoe UI", Roboto, sans-serif`;
   try { await Promise.all([document.fonts.load(title(700, 56)), document.fonts.load(font(500, 30))]); } catch (e) { /* fall back to system fonts */ }
-  g.fillStyle = '#fbf9f5'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#8c1418'; g.fillRect(0, 0, W, 240);
+  g.fillStyle = '#f5f7fc'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#1b2c78'; g.fillRect(0, 0, W, 240);
+  g.fillStyle = '#fbe162'; g.fillRect(0, 234, W, 6);
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect ? g.roundRect(padX - 8, 44, 152, 152, 16) : g.rect(padX - 8, 44, 152, 152); g.fill(); // white tile so the crest's blue frame shows
   const logo = new Image();
   await new Promise(r => { logo.onload = r; logo.onerror = r; logo.src = 'logo.png'; });
   try { g.drawImage(logo, padX, 52, 136, 136); } catch (e) { /* no logo */ }
-  g.fillStyle = '#f3d27a'; g.font = title(700, 30); g.fillText(state.settings.ministry.toUpperCase(), padX + 164, 92);
+  g.fillStyle = '#fbe162'; g.font = title(700, 30); g.fillText(state.settings.ministry.toUpperCase(), padX + 164, 92);
   g.fillStyle = '#fff'; g.font = title(700, 56); g.fillText(`${p.name} Schedule`, padX + 164, 154);
   g.font = font(400, 30); g.fillText(`Effective ${longDate(entry.from)}`, padX + 164, 200);
   let y = 280;
   for (const b of blocks) {
     const h = blockH(b);
-    g.fillStyle = '#ffffff'; g.strokeStyle = '#e4dcd1'; g.lineWidth = 2;
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#dce2f0'; g.lineWidth = 2;
     g.beginPath(); g.roundRect ? g.roundRect(padX - 16, y, W - padX * 2 + 32, h, 6) : g.rect(padX - 16, y, W - padX * 2 + 32, h); g.fill(); g.stroke();
-    g.fillStyle = '#8c1418'; g.font = title(700, 32); g.fillText(b.title, padX + 12, y + 52);
+    g.fillStyle = '#b5141b'; g.font = title(700, 32); g.fillText(b.title, padX + 12, y + 52);
     g.font = font(500, 30);
-    if (!b.names.length) { g.fillStyle = '#5f6577'; g.fillText('—', padX + 12, y + 74 + 30); }
+    if (!b.names.length) { g.fillStyle = '#5a6382'; g.fillText('—', padX + 12, y + 74 + 30); }
     b.names.forEach((x, i) => {
       const col = i % 2, row = Math.floor(i / 2);
       const tx = padX + 12 + col * (colW + 32), ty = y + 74 + row * lineH + 30;
-      g.fillStyle = '#1a2033'; g.font = font(500, 30);
+      g.fillStyle = '#161c33'; g.font = font(500, 30);
       let name = x.n; while (g.measureText(name).width > colW - 110 && name.length > 4) name = name.slice(0, -2);
       if (name !== x.n) name += '…';
       g.fillText(name, tx, ty);
-      if (x.r) { const nw = g.measureText(name).width; g.fillStyle = '#5f6577'; g.font = font(400, 22); g.fillText(x.r, tx + nw + 12, ty); }
+      if (x.r) { const nw = g.measureText(name).width; g.fillStyle = '#5a6382'; g.font = font(400, 22); g.fillText(x.r, tx + nw + 12, ty); }
     });
     y += h + 24;
   }
-  g.fillStyle = '#5f6577'; g.font = font(400, 26);
+  g.fillStyle = '#5a6382'; g.font = font(400, 26);
   g.fillText('Please bring your QR card. God bless your service!', padX, H - 44);
   return new Promise(r => c.toBlob(r, 'image/png'));
 }
@@ -1203,8 +1253,8 @@ async function printQrCards(ids, title) {
       body{font-family:system-ui,sans-serif;margin:0;padding:12px;color:#000}
       .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
       .card{border:1.5px dashed #999;border-radius:10px;padding:10px;text-align:center;break-inside:avoid}
-      .top{display:flex;gap:8px;align-items:center;text-align:left;border-bottom:2px solid #b7191c;padding-bottom:6px;margin-bottom:6px}
-      .top img{width:34px;height:34px}.top b{display:block;font-size:11px}.top span{font-size:10px;color:#b7191c;font-weight:700;text-transform:uppercase}
+      .top{display:flex;gap:8px;align-items:center;text-align:left;border-bottom:2px solid #1b2c78;padding-bottom:6px;margin-bottom:6px}
+      .top img{width:34px;height:34px}.top b{display:block;font-size:11px}.top span{font-size:10px;color:#b5141b;font-weight:700;text-transform:uppercase}
       .qr svg{width:150px;height:150px}.nm{font-weight:700;font-size:14px}.meta{font-size:12px}.code{font-family:monospace;font-size:11px;color:#555;letter-spacing:1px}
       h1{font-size:16px;margin:0 0 8px}@media print{h1{display:none}body{padding:0}}
     </style></head><body><h1>${esc(title)} — cut along the dashed lines</h1><div class="grid">${cards}</div></body></html>`);

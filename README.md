@@ -32,7 +32,7 @@ The terminal prints the "same Wi-Fi" address for the leader app. If Windows asks
 
 ## Admin website
 
-1. **Dashboard** — active / inactive servers, Present / Absent / Excused for the month and for each of the last 6 months, a per-parish breakdown, to-dos (approvals waiting, parishes due for a reshuffle, Masses without a leader account) and notifications.
+1. **Dashboard** — a Bible verse of the day (31 verses in turn, from the public-domain World English Bible, Catholic edition; edit the `VERSES` list in `public/app.js` to change them), active / inactive servers, Present / Absent / Excused for the month and for each of the last 6 months, a per-parish breakdown, to-dos (approvals waiting, parishes due for a reshuffle, Masses without a leader account) and notifications.
 2. **Analytics** — line graphs of the attendance rate and of Present / Absent / Excused by week or month, and bars comparing parishes (or the Masses of one parish). Choose the period and parish at the top. Hover over, or tap, a graph to see its numbers. The Dashboard also has a line graph of the last 6 months.
 3. **Roster** — **Add server**: complete name, parish/chapel (Agusan, Tablon, Puerto), role (Elders, Seniors, Juniors). Status is automatic:
    **3 absences in a row → Inactive** (every **2 excuses count as 1 absence**, so e.g. Absent, Excused, Excused, Absent also → Inactive), **scanned present again → Active**. Every server has a personal **QR card** (the **QR** button for one card, **Print QR cards** for everyone in the current filter).
@@ -103,7 +103,7 @@ Vercel limits each request to about 4.5 MB, and wrong-password limits are counte
 npm test
 ```
 
-Runs 103 tests with Node's built-in test runner (no extra packages):
+Runs 104 tests with Node's built-in test runner (no extra packages):
 
 - **Unit tests** (`test/unit.test.js`): the admin website's logic without a browser or server: CSV reading and writing, the Mass column, the CSV import with Mass teams, the team shuffle, monthly counts, the analytics numbers and graphs, and date/time helpers.
 - **Smoke tests** (`test/smoke.test.js`): start a real copy of the server and go through the main flows over HTTP: pages and logo, admin and leader logins, saving servers and teams, QR scanning, excuses, submitting a report, approvals, the 3-absences rule, QR card links and logout.
@@ -114,8 +114,9 @@ The smoke tests run the server from a temporary folder with its own empty data f
 ## Logo and theming
 
 - **Logo:** the Knights of the Altar crest. The source picture is `Logo/Logo.jpg`. The app uses `public/logo.png` (transparent background), `public/logo-icon.png` (home-screen icon) and `public/apple-touch-icon.png` (iPhone icon). To change the logo, replace those three files with square PNGs of the same names.
+- **Colors:** taken from the crest: royal blue (menu, Mass panel, links, selected buttons), red (main buttons, badges) and gold (highlights on blue). The menu, gold and graph colors are at the top of, and under "Charts" in, `public/styles.css`; the schedule picture and ID cards set theirs in `public/app.js`.
 - **Light / dark switch:** both apps have a sun-and-moon switch. Until someone uses it, the app follows the device; after that the choice is remembered on that device.
-- **Theme (tweakcn):** the whole look (colors, font, corner radius, shadows, dark mode) comes from `public/theme.css`, which uses the same variables as shadcn/ui. To restyle the app, design a theme at https://tweakcn.com/editor/theme, click **Code**, copy the `:root { ... }` and `.dark { ... }` blocks into `public/theme.css`, and refresh the page. No restart is needed.
+- **Theme (tweakcn):** the main look (page and button colors, font, corner radius, shadows, dark mode) comes from `public/theme.css`, which uses the same variables as shadcn/ui. To restyle the app, design a theme at https://tweakcn.com/editor/theme, click **Code**, copy the `:root { ... }` and `.dark { ... }` blocks into `public/theme.css`, and refresh the page. No restart is needed.
 
 ## Project files
 
