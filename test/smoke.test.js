@@ -80,6 +80,9 @@ describe('Smoke: server and pages', () => {
     assert.equal(r.status, 200);
     assert.match(r.text, /Altar Server Check-in/);
   });
+  it('has the light / dark switch in the admin website and the leader app', async () => {
+    for (const page of ['/', '/app']) assert.match((await client()('GET', page)).text, /class="theme-switch" role="switch"/, page);
+  });
   it('serves the new logo images and app manifests', async () => {
     const c = client();
     for (const f of ['/logo.png', '/logo-icon.png', '/apple-touch-icon.png']) {

@@ -19,7 +19,9 @@
       var mq = matchMedia('(prefers-color-scheme: dark)');
       function saved() { try { return localStorage.getItem('theme'); } catch (e) { return null; } }
       window.applyTheme = function () {
-        var t = saved(); document.documentElement.classList.toggle('dark', t ? t === 'dark' : mq.matches);
+        var t = saved(), dark = t ? t === 'dark' : mq.matches;
+        document.documentElement.classList.toggle('dark', dark);
+        document.querySelectorAll('.theme-switch').forEach(function (b) { b.setAttribute('aria-checked', dark); });
       };
       window.toggleTheme = function () {
         var next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
@@ -53,10 +55,12 @@
       <button data-tab="settings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"/></svg>Settings</button>
     </nav>
     <div class="side-foot">
-      <button class="ghost sm square" onclick="toggleTheme()" title="Toggle light / dark" aria-label="Toggle light or dark mode"><svg class="icon" aria-hidden="true"><use href="/icons.svg#contrast"/></svg></button>
+      <button type="button" class="theme-switch" role="switch" aria-checked="false" aria-label="Dark mode" title="Light / dark mode" onclick="toggleTheme()"><span class="sky"><i></i></span></button>
       <div id="userBox" class="row"></div>
     </div>
   </header>
+
+  <script>applyTheme(); /* tell the switch which mode is on */</script>
 
   <main id="view"><p class="muted" style="text-align:center; padding:40px">Loading…</p></main>
 

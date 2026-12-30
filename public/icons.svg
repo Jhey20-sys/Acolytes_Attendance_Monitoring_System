@@ -16,7 +16,6 @@
   <symbol id="clock" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2.5"/></symbol>
   <symbol id="warning" viewBox="0 0 20 20"><path d="M10 2.8 18 17H2zM10 8v4M10 13.6v1.4"/></symbol>
   <symbol id="scan" viewBox="0 0 20 20"><path d="M2.5 6.5v-4h4M13.5 2.5h4v4M17.5 13.5v4h-4M6.5 17.5h-4v-4M5.5 10h9"/></symbol>
-  <symbol id="contrast" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="home" viewBox="0 0 20 20"><path d="M3 9 10 3l7 6v8h-5v-5H8v5H3z"/></symbol>
   <symbol id="people" viewBox="0 0 20 20"><circle cx="7.5" cy="6.5" r="3"/><path d="M2 17c0-3.5 2.3-5.5 5.5-5.5S13 13.500 13 17M13 3.800a3 3 0 0 1 0 5.400M15 12c2 .7 3 2.500 3 5"/></symbol>
   <symbol id="calendar" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8.500h14M7 2.500v3M13 2.500v3"/></symbol>

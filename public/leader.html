@@ -19,7 +19,9 @@
       var mq = matchMedia('(prefers-color-scheme: dark)');
       function saved() { try { return localStorage.getItem('theme'); } catch (e) { return null; } }
       window.applyTheme = function () {
-        var t = saved(); document.documentElement.classList.toggle('dark', t ? t === 'dark' : mq.matches);
+        var t = saved(), dark = t ? t === 'dark' : mq.matches;
+        document.documentElement.classList.toggle('dark', dark);
+        document.querySelectorAll('.theme-switch').forEach(function (b) { b.setAttribute('aria-checked', dark); });
       };
       window.toggleTheme = function () {
         var next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
@@ -155,8 +157,10 @@ function render() {
         ${!locked && !r.record && r.onTeam ? `<button class="sm" data-excuse="${r.id}">Excuse</button>` : ''}</div>
     </div>`;
 
+  setTimeout(applyTheme); // tell the new switch which mode is on
   $('#app').innerHTML = `
     <div class="lhead"><img src="logo.png" alt=""><div style="flex:1"><h1>${esc(v.ministry)}</h1><span class="muted small">${esc(v.leader)}</span></div>
+      <button type="button" class="theme-switch" role="switch" aria-checked="false" aria-label="Dark mode" title="Light / dark mode" onclick="toggleTheme()"><span class="sky"><i></i></span></button>
       <button class="sm" id="logout">Log out</button></div>
     <div class="greet-card"><b>${greeting()}, ${esc(v.leader)}</b>
       ${locked ? '<span class="muted small">Report sent. God bless.</span>' : v.date === v.today ? '<span class="muted small">Ready for Mass?</span>' : ''}</div>

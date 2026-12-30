@@ -245,6 +245,27 @@ tbody tr:last-child td { border-bottom: 0; }
 tr.hl td { font-weight: 700; }
 tfoot th { border-top: 1px solid var(--muted-foreground); border-bottom: 0; }
 
+/* ---------- Light / dark switch ---------- */
+/* The sun slides right and becomes a moon; the .dark class on <html> drives everything. */
+button.theme-switch { flex: none; width: 56px; height: 40px; padding: 0 2px; border: 0; background: none; }
+.sky { position: relative; display: block; width: 52px; height: 28px; border-radius: 14px; overflow: hidden; background: #5a9fe0; transition: background-color .5s; }
+.sky::before { /* stars */
+  content: ''; position: absolute; inset: 0; opacity: 0; transform: translateY(-8px); transition: opacity .4s, transform .5s;
+  background: radial-gradient(circle at 10px 9px, #fff 1px, transparent 1.6px), radial-gradient(circle at 19px 18px, #fff 1.2px, transparent 1.8px), radial-gradient(circle at 23px 7px, #fff .7px, transparent 1.3px), radial-gradient(circle at 9px 20px, #fff .6px, transparent 1.2px);
+}
+.sky::after { /* cloud */
+  content: ''; position: absolute; left: 33px; top: 15px; width: 12px; height: 5px; border-radius: 3px; background: #fff; box-shadow: 3px -3px 0 0 #fff; transition: opacity .3s, transform .5s;
+}
+.sky i { position: absolute; z-index: 1; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; background: #ffd042; transition: transform .5s cubic-bezier(.5, 0, .2, 1), background-color .5s; }
+.sky i::after { /* the shadow that cuts the sun into a crescent */
+  content: ''; position: absolute; inset: 0; border-radius: 50%; background: #1d2747; transform: translate(20px, -10px); transition: transform .5s cubic-bezier(.5, 0, .2, 1), background-color .5s;
+}
+.dark .sky { background: #1d2747; }
+.dark .sky::before { opacity: 1; transform: none; }
+.dark .sky::after { opacity: 0; transform: translateX(14px); }
+.dark .sky i { transform: translateX(24px); background: #f3efdc; }
+.dark .sky i::after { transform: translate(7px, -4px); }
+
 /* ---------- Charts ---------- */
 /* Series colors checked for color blindness on both card colors. */
 :root { --c1: #257de0; --c2: #f47230; --c3: #00b894; }
