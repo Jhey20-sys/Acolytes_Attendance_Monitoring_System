@@ -889,6 +889,10 @@ function occurrences(day, today) {
 
 const publicServer = s => s && ({ id: s.id, name: s.name, parish: parishById(s.parish)?.name || '—', role: s.role || '—', active: s.active });
 
+/** Order for lists of servers: by rank (as in settings.roles, no role last), then A to Z. */
+const rankOf = role => { const i = db.settings.roles.indexOf(role); return i < 0 ? db.settings.roles.length : i; };
+const byRank = (a, b) => rankOf(a.role) - rankOf(b.role) || a.name.localeCompare(b.name);
+
 function leaderView(l, date) {
   const m = massInfo(l.parish, l.mass, date);
   const key = massKey(date, l.parish, l.mass);
@@ -902,8 +906,8 @@ function leaderView(l, date) {
     submitted: db.submissions[key] || null,
     hasSchedule: !!scheduleOn(l.parish, date),
     rows: ids.map(id => ({ ...publicServer(serverById(id)) || { id, name: '(removed)' }, onTeam: team.includes(id), record: rec[id] || null }))
-      .sort((a, b) => (b.onTeam - a.onTeam) || a.name.localeCompare(b.name)),
-    pickList: db.settings.allowManualPick ? db.servers.filter(s => !ids.includes(s.id)).map(publicServer).sort((a, b) => a.name.localeCompare(b.name)) : [],
+      .sort((a, b) => (b.onTeam - a.onTeam) || byRank(a, b)),
+    pickList: db.settings.allowManualPick ? db.servers.filter(s => !ids.includes(s.id)).map(publicServer).sort(byRank) : [],
   };
 }
 

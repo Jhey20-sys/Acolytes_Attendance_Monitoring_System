@@ -136,6 +136,12 @@ function showLogin(msg) {
 }
 
 /* ---------- Main screen ---------- */
+/** Split rows (already sorted by the server) into [[rank name, rows], …]. */
+function rankGroups(rows) {
+  const groups = new Map();
+  rows.forEach(r => { const k = !r.role || r.role === '—' ? 'No role' : r.role; groups.set(k, [...(groups.get(k) || []), r]); });
+  return [...groups];
+}
 const PILL = r => {
   if (!r) return '<span class="pill">Waiting</span>';
   if (r.pending) return '<span class="pill L">Pending approval</span>';
@@ -150,12 +156,14 @@ function render() {
   const present = v.rows.filter(r => r.record && r.record.s === 'P' && !r.record.pending).length;
   const waiting = team.filter(r => !r.record).length;
   const rowHtml = r => `<div class="row-l">
-      <div class="who"><b>${esc(r.name)}</b><span class="muted small">${esc(r.role)}${r.onTeam ? '' : ` · ${esc(r.parish)}`}${r.record?.at && r.record.s === 'P' ? ` · ${timeOf(r.record.at)}` : ''}</span>
+      <div class="who"><b>${esc(r.name)}</b><span class="muted small">${[r.onTeam ? '' : r.parish, r.record?.at && r.record.s === 'P' ? timeOf(r.record.at) : ''].filter(Boolean).map(esc).join(' · ')}</span>
         ${r.record?.reason ? `<div class="muted small">“${esc(r.record.reason)}”</div>` : ''}</div>
       <div class="acts">${PILL(r.record)}
         ${!locked && r.record ? `<button class="sm square" data-undo="${r.id}" aria-label="Undo the record for ${esc(r.name)}">${icon('undo')}</button>` : ''}
         ${!locked && !r.record && r.onTeam ? `<button class="sm" data-excuse="${r.id}">Excuse</button>` : ''}</div>
     </div>`;
+
+  const byRankHtml = rows => rankGroups(rows).map(([name, rs]) => `<h4 class="rank">${esc(name)} <span>${rs.length}</span></h4><div>${rs.map(rowHtml).join('')}</div>`).join('');
 
   setTimeout(applyTheme); // tell the new switch which mode is on
   $('#app').innerHTML = `
@@ -174,8 +182,8 @@ function render() {
       <div class="muted small">${new Date(v.submitted.at).toLocaleString()} — ${v.submitted.present} present, ${v.submitted.excused} excused, ${v.submitted.absent} absent${v.submitted.pending ? `, ${v.submitted.pending} waiting for approval` : ''}. Ask the admin for changes.</div></div>` : ''}
     ${!v.hasSchedule ? '<div class="msg-warn" style="margin-top:12px">No team has been assigned for this date yet. Everyone you scan will need a reason and admin approval.</div>' : ''}
     <div class="section-t"><h3>Team (${team.length})</h3><span class="muted small">${present} present · ${waiting} waiting</span></div>
-    <div class="card">${team.length ? team.map(rowHtml).join('') : '<p class="muted small">No servers assigned.</p>'}</div>
-    ${others.length ? `<div class="section-t"><h3>Served from other teams</h3><span class="muted small">needs admin approval</span></div><div class="card">${others.map(rowHtml).join('')}</div>` : ''}
+    <div class="card">${team.length ? byRankHtml(team) : '<p class="muted small">No servers assigned.</p>'}</div>
+    ${others.length ? `<div class="section-t"><h3>Served from other teams</h3><span class="muted small">needs admin approval</span></div><div class="card">${byRankHtml(others)}</div>` : ''}
     ${!locked ? `<div style="margin-top:16px" class="stack">
       ${v.allowManualPick ? '<button class="big" id="pick">Choose from list</button>' : ''}
       <button class="big" id="submit" ${v.date > v.today ? 'disabled' : ''}>Submit report to admin / secretary</button>
@@ -361,8 +369,8 @@ function openPick() {
     <form id="pickForm" class="stack" style="margin-top:10px">
       <select id="pickSel" required style="width:100%; padding:12px">
         <option value="">— Choose —</option>
-        ${team.length ? `<optgroup label="This team">${team.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</optgroup>` : ''}
-        ${view.pickList.length ? `<optgroup label="Other servers">${view.pickList.map(r => `<option value="${r.id}">${esc(r.name)} (${esc(r.parish)})</option>`).join('')}</optgroup>` : ''}
+        ${team.length ? rankGroups(team).map(([name, rs]) => `<optgroup label="This team: ${esc(name)}">${rs.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</optgroup>`).join('') : ''}
+        ${view.pickList.length ? rankGroups(view.pickList).map(([name, rs]) => `<optgroup label="Other servers: ${esc(name)}">${rs.map(r => `<option value="${r.id}">${esc(r.name)} (${esc(r.parish)})</option>`).join('')}</optgroup>`).join('') : ''}
       </select>
       <button class="primary big" type="submit">Mark present</button>
       <button class="big" type="button" id="cancelP">Cancel</button>

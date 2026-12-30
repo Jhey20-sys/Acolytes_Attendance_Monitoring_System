@@ -430,3 +430,35 @@ describe('verse of the day', () => it('stays the same all day, changes the next 
   assert.equal(new Set(app.VERSES.map((_, n) => day(n)[0])).size, app.VERSES.length); // also crosses into the new year
   for (const [ref, text] of app.VERSES) assert.ok(/\d+:\d+$/.test(ref) && text, ref);
 }));
+
+describe('servers grouped by rank', () => {
+  function mixed() {
+    const { app } = fresh();
+    app.state.servers = [['Zed', 'Juniors'], ['Ana', 'Juniors'], ['Yen', 'Elders'], ['Noel', ''], ['Bea', 'Elders'], ['Carl', 'Seniors']]
+      .map(([name, role]) => ({ id: name, name, parish: 'agusan', role, active: true }));
+    return app;
+  }
+  const order = ['Elders', 'Bea', 'Yen', 'Seniors', 'Carl', 'Juniors', 'Ana', 'Zed', 'No role', 'Noel'];
+  const inOrder = (text, words) => words.reduce((from, w) => { const i = text.indexOf(w, from); assert.ok(i >= 0, `${w} is missing or out of order`); return i + w.length; }, 0);
+
+  it('sorts by rank, then A to Z, with no role last', () => {
+    assert.deepEqual(plain(mixed().sortedServers()).map(s => s.name), ['Bea', 'Yen', 'Carl', 'Ana', 'Zed', 'Noel']);
+  });
+  it('shows the groups in the roster, attendance, schedule text, meetings and reports', () => {
+    const app = mixed();
+    const team = app.state.servers.map(s => s.id);
+    const html = app.viewRoster();
+    inOrder(html.slice(html.indexOf('class="rank"')), order);
+    const p = app.state.settings.parishes[0];
+    app.state.schedules = { agusan: [{ id: 'e', from: '2026-01-01', generatedAt: '', teams: { [p.masses[0].id]: team } }] };
+    inOrder(app.attendanceCard(p, { ...p.masses[0], i: 0 }, '2026-01-04'), order);
+    inOrder(app.scheduleText('agusan', app.state.schedules.agusan[0]), order);
+    app.state.meetings = [{ id: 'm', date: '2026-01-11', title: 'M', created: '', records: {} }];
+    const meet = app.viewMeetings();
+    inOrder(meet.slice(meet.indexOf('class="rank"')), order);
+    const rep = app.viewReports();
+    inOrder(rep.slice(rep.indexOf('rank-row')), order);
+    app.ui.repSort = 'present';
+    assert.doesNotMatch(app.viewReports(), /rank-row/); // "most present first" ranks everyone together
+  });
+});

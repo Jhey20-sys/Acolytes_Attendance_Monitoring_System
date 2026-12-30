@@ -35,6 +35,7 @@ The terminal prints the "same Wi-Fi" address for the leader app. If Windows asks
 1. **Dashboard** — a Bible verse of the day (31 verses in turn, from the public-domain World English Bible, Catholic edition; edit the `VERSES` list in `public/app.js` to change them), active / inactive servers, Present / Absent / Excused for the month and for each of the last 6 months, a per-parish breakdown, to-dos (approvals waiting, parishes due for a reshuffle, Masses without a leader account) and notifications.
 2. **Analytics** — line graphs of the attendance rate and of Present / Absent / Excused by week or month, and bars comparing parishes (or the Masses of one parish). Choose the period and parish at the top. Hover over, or tap, a graph to see its numbers. The Dashboard also has a line graph of the last 6 months.
 3. **Roster** — **Add server**: complete name, parish/chapel (Agusan, Tablon, Puerto), role (Elders, Seniors, Juniors). Status is automatic:
+   **Order of names:** servers are grouped by rank (Elders, Seniors, Juniors, then anyone without a role) and listed A to Z inside each rank, on every screen, print-out, download and shared schedule. The exceptions are lists that rank people by a number: "Most present first" in Monthly Reports and the yearly Meeting attendance table.
    **3 absences in a row → Inactive** (every **2 excuses count as 1 absence**, so e.g. Absent, Excused, Excused, Absent also → Inactive), **scanned present again → Active**. Every server has a personal **QR card** (the **QR** button for one card, **Print QR cards** for everyone in the current filter).
    **Import from CSV** adds many servers at once. Columns: `Name`, `Parish` (or `Chapel`), `Role`, and optional `Mass` and `Contact` (use **Template** for a sample).
    With a `Mass` column (e.g. `1st Mass`, `2`, `8:00 AM`, `Sunday 4:00 PM`), each server is also placed on that Mass's team in their chapel's schedule, starting today.
@@ -103,7 +104,7 @@ Vercel limits each request to about 4.5 MB, and wrong-password limits are counte
 npm test
 ```
 
-Runs 104 tests with Node's built-in test runner (no extra packages):
+Runs 106 tests with Node's built-in test runner (no extra packages):
 
 - **Unit tests** (`test/unit.test.js`): the admin website's logic without a browser or server: CSV reading and writing, the Mass column, the CSV import with Mass teams, the team shuffle, monthly counts, the analytics numbers and graphs, and date/time helpers.
 - **Smoke tests** (`test/smoke.test.js`): start a real copy of the server and go through the main flows over HTTP: pages and logo, admin and leader logins, saving servers and teams, QR scanning, excuses, submitting a report, approvals, the 3-absences rule, QR card links and logout.

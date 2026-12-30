@@ -97,7 +97,20 @@ const parishById = id => parishes().find(p => p.id === id);
 const parishName = id => parishById(id)?.name || '—';
 const byId = id => state.servers.find(a => a.id === id);
 const nameOf = id => byId(id)?.name || '(removed)';
-const sortedServers = list => [...(list || state.servers)].sort((a, b) => a.name.localeCompare(b.name));
+/** Lists of servers go by rank (Elders, Seniors, Juniors, then no role), and A to Z inside each rank. */
+const rankOf = s => { const i = state.settings.roles.indexOf(s?.role); return i < 0 ? state.settings.roles.length : i; };
+const byRank = (a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name);
+const sortedServers = list => [...(list || state.servers)].sort(byRank);
+/** Server ids in the same order; ids of deleted servers go last. */
+const sortedIds = ids => [...ids].sort((a, b) => rankOf(byId(a)) - rankOf(byId(b)) || nameOf(a).localeCompare(nameOf(b)));
+/** Split a sorted list into [[rank name, items], …], without empty ranks. */
+function rankGroups(items, serverOf = s => s) {
+  return [...state.settings.roles, 'No role'].map((name, i) => [name, items.filter(x => rankOf(serverOf(x)) === i)]).filter(g => g[1].length);
+}
+const rankHead = (name, n) => `<h4 class="rank">${esc(name)} <span>${n}</span></h4>`;
+/** <option>s for a server picker, under a heading per rank. */
+const serverOptions = (list, label) => rankGroups(sortedServers(list)).map(([name, ss]) =>
+  `<optgroup label="${esc(name)}">${ss.map(s => `<option value="${s.id}">${esc(label(s))}</option>`).join('')}</optgroup>`).join('');
 const massIndex = (pid, mid) => (parishById(pid)?.masses || []).findIndex(m => m.id === mid);
 function massLabel(pid, mid, withDay = true) {
   const p = parishById(pid);
@@ -636,7 +649,7 @@ function viewRoster() {
             <option value="inactive" ${ui.fStatus === 'inactive' ? 'selected' : ''}>Inactive only</option>
           </select>
         </div>
-        ${list.length ? `<ul class="list">${list.map(serverRow).join('')}</ul>` : `<div class="empty">${state.servers.length ? 'No matches.' : 'No servers yet. Add them on the left.'}</div>`}
+        ${list.length ? rankGroups(list).map(([name, ss]) => `${rankHead(name, ss.length)}<ul class="list">${ss.map(serverRow).join('')}</ul>`).join('') : `<div class="empty">${state.servers.length ? 'No matches.' : 'No servers yet. Add them on the left.'}</div>`}
       </div>
     </div>`;
 }
@@ -654,7 +667,7 @@ function serverRow(s) {
   }
   return `<li class="${s.active ? '' : 'inactive'}">
     <div><div class="name">${esc(s.name)}</div>
-      <div class="muted small">${esc(parishName(s.parish))} · ${esc(s.role || 'No role')} · <span class="pill ${s.active ? 'P' : 'A'}">${s.active ? 'Active' : 'Inactive'}</span>${!s.active && s.inactiveReason ? ` <span class="small">${esc(s.inactiveReason)}</span>` : ''}</div></div>
+      <div class="muted small">${esc(parishName(s.parish))} · <span class="pill ${s.active ? 'P' : 'A'}">${s.active ? 'Active' : 'Inactive'}</span>${!s.active && s.inactiveReason ? ` <span class="small">${esc(s.inactiveReason)}</span>` : ''}</div></div>
     <div class="row">
       <button class="sm" data-action="print-qr-one" data-id="${s.id}" title="Print this server's QR card">QR</button>
       <button class="sm" data-action="toggle-active" data-id="${s.id}">${s.active ? 'Set inactive' : 'Set active'}</button>
@@ -684,19 +697,18 @@ function viewSchedule() {
     const assigned = new Set(Object.values(entry.teams).flat());
     const unassigned = sortedServers(state.servers.filter(s => s.active && s.parish === pid && !assigned.has(s.id)));
     body = `<div class="grid">${p.masses.map((m, i) => {
-      const ids = entry.teams[m.id] || [];
+      const ids = sortedIds(entry.teams[m.id] || []);
       const leaders = state.leaders.filter(l => l.parish === pid && l.mass === m.id).map(l => l.username);
-      const addOpts = sortedServers(state.servers.filter(s => s.active && !ids.includes(s.id)))
-        .map(s => `<option value="${s.id}">${esc(s.name)}${s.parish !== pid ? ` (${esc(parishName(s.parish))})` : ''}</option>`).join('');
+      const addOpts = serverOptions(state.servers.filter(s => s.active && !ids.includes(s.id)), s => `${s.name}${s.parish !== pid ? ` (${parishName(s.parish)})` : ''}`);
       return `<div class="card">
         <div class="mass-title"><span>${massName(i)}</span><span class="time">${DAY_NAMES[m.day]} ${fmtTime(m.time)}</span></div>
         <div class="muted small">Leader account: ${leaders.length ? leaders.map(esc).join(', ') : '<span style="color:var(--warn)">none</span>'} · ${ids.length}${m.size ? ` of ${m.size}` : ''} server${(m.size || ids.length) === 1 ? '' : 's'}${m.size && ids.length < m.size ? ' <span style="color:var(--warn)">(short)</span>' : ''}</div>
-        <ul class="team">
-          ${ids.map(id => { const s = byId(id); return `<li class="${s && !s.active ? 'off' : ''}"><span class="who">${esc(nameOf(id))}</span>${s?.role ? `<span class="role">${esc(s.role)}</span>` : ''}
+        ${rankGroups(ids, byId).map(([name, group]) => `${rankHead(name, group.length)}<ul class="team">
+          ${group.map(id => { const s = byId(id); return `<li class="${s && !s.active ? 'off' : ''}"><span class="who">${esc(nameOf(id))}</span>
             <span class="move-pick" title="Move to another Mass">${icon('move')}<select data-action="move" data-entry="${entry.id}" data-from="${m.id}" data-id="${id}" aria-label="Move ${esc(nameOf(id))} to another Mass">
               <option value="">Move to…</option>${p.masses.filter(x => x.id !== m.id).map(x => `<option value="${x.id}">${massName(p.masses.indexOf(x))}</option>`).join('')}</select></span>
             <button title="Remove" aria-label="Remove ${esc(nameOf(id))}" data-action="unassign" data-entry="${entry.id}" data-mass="${m.id}" data-id="${id}">${icon('close')}</button></li>`; }).join('')}
-        </ul>
+        </ul>`).join('')}
         <div class="team-foot">
           ${addOpts ? `<select data-action="assign" data-entry="${entry.id}" data-mass="${m.id}" aria-label="Add server"><option value="">Add a server…</option>${addOpts}</select>` : ''}
           ${ids.length ? `<button class="sm ghost danger" data-action="del-team" data-mass="${m.id}" data-name="${esc(massName(i))}">Delete team</button>` : ''}
@@ -704,7 +716,7 @@ function viewSchedule() {
       </div>`;
     }).join('')}</div>
     ${unassigned.length ? `<div class="card" style="margin-top:12px"><h3>Not in a team yet (${unassigned.length})</h3><p class="muted small">Added after the last shuffle. Use “Add a server” on a Mass above, or shuffle again.</p>
-      <div class="load-list">${unassigned.map(s => `<span>${esc(s.name)} · ${esc(s.role || '')}</span>`).join('')}</div></div>` : ''}`;
+      ${rankGroups(unassigned).map(([name, ss]) => `${rankHead(name, ss.length)}<div class="load-list">${ss.map(s => `<span>${esc(s.name)}</span>`).join('')}</div>`).join('')}</div>` : ''}`;
   }
 
   return `
@@ -750,9 +762,9 @@ function scheduleText(pid, entry) {
   const p = parishById(pid);
   let out = `✝ ${state.settings.ministry}\n${p.name.toUpperCase()} — ALTAR SERVER SCHEDULE\nEffective ${longDate(entry.from)}\n`;
   p.masses.forEach((m, i) => {
-    const ids = entry.teams[m.id] || [];
+    const ids = sortedIds(entry.teams[m.id] || []);
     out += `\n${massName(i).toUpperCase()} · ${DAY_NAMES[m.day]} ${fmtTime(m.time)}\n`;
-    out += ids.length ? ids.map(id => `  • ${nameOf(id)}${byId(id)?.role ? ` (${byId(id).role})` : ''}`).join('\n') : '  —';
+    out += ids.length ? rankGroups(ids, byId).map(([name, group]) => `${name}\n${group.map(id => `  • ${nameOf(id)}`).join('\n')}`).join('\n') : '  —';
     out += '\n';
   });
   out += '\nPlease bring your QR card. God bless your service! 🙏';
@@ -763,8 +775,9 @@ function scheduleText(pid, entry) {
 async function scheduleImage(pid, entry) {
   const p = parishById(pid);
   const W = 1080, padX = 64, colW = (W - padX * 2 - 32) / 2, lineH = 46;
-  const blocks = p.masses.map((m, i) => ({ title: `${massName(i)} · ${DAY_NAMES[m.day]} ${fmtTime(m.time)}`, names: (entry.teams[m.id] || []).map(id => ({ n: nameOf(id), r: byId(id)?.role || '' })) }));
-  const blockH = b => 74 + Math.max(1, Math.ceil(b.names.length / 2)) * lineH + 24;
+  const blocks = p.masses.map((m, i) => ({ title: `${massName(i)} · ${DAY_NAMES[m.day]} ${fmtTime(m.time)}`, groups: rankGroups(sortedIds(entry.teams[m.id] || []), byId) }));
+  // each rank takes one line for its heading, then two names per line
+  const blockH = b => 74 + Math.max(1, b.groups.reduce((n, [, ids]) => n + 1 + Math.ceil(ids.length / 2), 0)) * lineH + 24;
   const H = 300 + blocks.reduce((t, b) => t + blockH(b) + 24, 0) + 90;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -789,16 +802,20 @@ async function scheduleImage(pid, entry) {
     g.beginPath(); g.roundRect ? g.roundRect(padX - 16, y, W - padX * 2 + 32, h, 6) : g.rect(padX - 16, y, W - padX * 2 + 32, h); g.fill(); g.stroke();
     g.fillStyle = '#b5141b'; g.font = title(700, 32); g.fillText(b.title, padX + 12, y + 52);
     g.font = font(500, 30);
-    if (!b.names.length) { g.fillStyle = '#5a6382'; g.fillText('—', padX + 12, y + 74 + 30); }
-    b.names.forEach((x, i) => {
-      const col = i % 2, row = Math.floor(i / 2);
-      const tx = padX + 12 + col * (colW + 32), ty = y + 74 + row * lineH + 30;
+    if (!b.groups.length) { g.fillStyle = '#5a6382'; g.fillText('—', padX + 12, y + 74 + 30); }
+    let line = 0;
+    for (const [rank, ids] of b.groups) {
+      g.fillStyle = '#1d4fa8'; g.font = title(700, 24); g.fillText(rank, padX + 12, y + 74 + line * lineH + 32);
+      line++;
       g.fillStyle = '#161c33'; g.font = font(500, 30);
-      let name = x.n; while (g.measureText(name).width > colW - 110 && name.length > 4) name = name.slice(0, -2);
-      if (name !== x.n) name += '…';
-      g.fillText(name, tx, ty);
-      if (x.r) { const nw = g.measureText(name).width; g.fillStyle = '#5a6382'; g.font = font(400, 22); g.fillText(x.r, tx + nw + 12, ty); }
-    });
+      ids.forEach((id, i) => {
+        const full = nameOf(id);
+        let name = full; while (g.measureText(name).width > colW - 30 && name.length > 4) name = name.slice(0, -2);
+        if (name !== full) name += '…';
+        g.fillText(name, padX + 12 + (i % 2) * (colW + 32), y + 74 + (line + Math.floor(i / 2)) * lineH + 30);
+      });
+      line += Math.ceil(ids.length / 2);
+    }
     y += h + 24;
   }
   g.fillStyle = '#5a6382'; g.font = font(400, 26);
@@ -908,14 +925,14 @@ function attendanceCard(p, m, date) {
   const key = keyOf(date, p.id, m.id);
   const rec = state.attendance[key] || {};
   const team = teamOf(p.id, m.id, date);
-  const ids = [...new Set([...team, ...Object.keys(rec)])].sort((a, b) => (team.includes(b) - team.includes(a)) || nameOf(a).localeCompare(nameOf(b)));
+  const ids = sortedIds(new Set([...team, ...Object.keys(rec)]));
   const sub = state.submissions[key];
-  const others = sortedServers(state.servers.filter(s => !ids.includes(s.id))).map(s => `<option value="${s.id}">${esc(s.name)} (${esc(parishName(s.parish))})</option>`).join('');
+  const others = serverOptions(state.servers.filter(s => !ids.includes(s.id)), s => `${s.name} (${parishName(s.parish)})`);
   return `<div class="card">
     <div class="mass-title"><span>${massName(m.i)}</span><span class="time">${fmtTime(m.time)}</span></div>
     <div class="muted small">${sub ? `Submitted by ${esc(sub.by)} · ${fmtWhen(sub.at)}` : 'Not submitted by the leader yet'}</div>
-    <div style="margin-top:6px">
-      ${ids.length ? ids.map(id => attRow(key, id, rec[id], !team.includes(id))).join('') : '<p class="muted small">No team for this date. Shuffle in Schedule.</p>'}
+    <div style="margin-top:12px">
+      ${ids.length ? rankGroups(ids, byId).map(([name, group]) => rankHead(name, group.length) + group.map(id => attRow(key, id, rec[id], !team.includes(id))).join('')).join('') : '<p class="muted small">No team for this date. Shuffle in Schedule.</p>'}
     </div>
     <div class="row" style="margin-top:10px">
       ${team.length ? `<button class="sm" data-action="rest-absent" data-key="${key}" data-ids="${team.join(',')}">Mark rest absent</button>` : ''}
@@ -925,14 +942,13 @@ function attendanceCard(p, m, date) {
 }
 
 function attRow(key, id, r, notOnTeam) {
-  const s = byId(id);
   const tags = [];
   if (notOnTeam) tags.push('<span class="tag">not on team</span>');
   if (r?.pending) tags.push('<span class="tag warn">pending approval</span>');
   if (r?.via === 'qr') tags.push(`<span class="tag qr" title="Scanned by ${esc(r.by)}">QR ${new Date(r.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>`);
   if (r?.s === 'E') tags.push(`<span class="tag">${r.excuseType === 'before' ? 'excused in advance' : 'excused on the day'}</span>`);
   return `<div class="att-row">
-    <span class="att-name">${esc(nameOf(id))} <span class="muted small">${esc(s?.role || '')}</span>${tags.join('')}
+    <span class="att-name">${esc(nameOf(id))} ${tags.join('')}
       ${r?.reason ? `<div class="muted small">“${esc(r.reason)}”${r.by ? ` — ${esc(r.by)}` : ''}</div>` : ''}</span>
     ${r?.pending ? `<span class="row"><button class="sm primary" data-action="approve" data-key="${key}" data-id="${id}">Approve</button><button class="sm danger" data-action="reject" data-key="${key}" data-id="${id}">Reject</button></span>`
       : `<span class="seg">${Object.keys(STATUS).map(k => `<button class="${k} ${r?.s === k ? 'on' : ''}" title="${STATUS[k]}" data-action="mark" data-key="${key}" data-id="${id}" data-s="${k}">${k}</button>`).join('')}</span>`}
@@ -1026,14 +1042,14 @@ function meetingCard(m) {
       <select data-action="meet-parish" aria-label="Parish filter">${parishOptions(ui.meetParish, 'All parishes')}</select>
       <button class="sm" data-action="meet-rest" data-ids="${rest.join(',')}" ${rest.length ? '' : 'disabled'}>Mark the rest absent (${rest.length})</button>
     </div>
-    <div>${rows.length ? rows.map(s => meetRow(m, s)).join('') : `<p class="muted small">${state.servers.length ? 'No servers match.' : 'No servers yet. Add them in Roster.'}</p>`}</div>
+    <div>${rows.length ? rankGroups(rows).map(([name, ss]) => rankHead(name, ss.length) + ss.map(s => meetRow(m, s)).join('')).join('') : `<p class="muted small">${state.servers.length ? 'No servers match.' : 'No servers yet. Add them in Roster.'}</p>`}</div>
   </div>`;
 }
 
 function meetRow(m, s) {
   const r = m.records[s.id];
   return `<div class="att-row">
-    <span class="att-name">${esc(s.name)} <span class="muted small">${esc(parishName(s.parish))} · ${esc(s.role || '')}</span>${s.active ? '' : '<span class="tag">inactive</span>'}${r?.via === 'qr' ? '<span class="tag qr">QR</span>' : ''}
+    <span class="att-name">${esc(s.name)} <span class="muted small">${esc(parishName(s.parish))}</span>${s.active ? '' : '<span class="tag">inactive</span>'}${r?.via === 'qr' ? '<span class="tag qr">QR</span>' : ''}
       ${r?.reason ? `<div class="muted small">“${esc(r.reason)}”</div>` : ''}</span>
     <span class="seg">${Object.keys(STATUS).map(k => `<button class="${k} ${r?.s === k ? 'on' : ''}" title="${STATUS[k]}" data-action="meet-mark" data-id="${s.id}" data-s="${k}">${k}</button>`).join('')}</span>
   </div>`;
@@ -1084,15 +1100,19 @@ function reportRows(month) {
   });
 }
 function sortRows(rows) {
-  return rows.sort(ui.repSort === 'present' ? (a, b) => b.P - a.P || a.A - b.A || a.s.name.localeCompare(b.s.name) : (a, b) => a.s.name.localeCompare(b.s.name));
+  return rows.sort(ui.repSort === 'present' ? (a, b) => b.P - a.P || a.A - b.A || a.s.name.localeCompare(b.s.name) : (a, b) => byRank(a.s, b.s));
 }
 
 function reportTable(title, rows) {
+  const row = r => `<tr><td>${esc(r.s.name)}</td><td>${esc(parishName(r.s.parish))}</td><td>${esc(r.s.role)}</td><td class="num">${r.P}</td><td class="num">${r.A}</td><td class="num">${r.E}</td><td class="num"><b>${r.C}</b></td></tr>`;
+  // "Most present first" ranks everyone together; the normal order is one group per rank
+  const body = ui.repSort === 'present' ? rows.map(row).join('')
+    : rankGroups(rows, r => r.s).map(([name, rs]) => `<tr class="rank-row"><th colspan="7" scope="rowgroup">${esc(name)} <span>${rs.length}</span></th></tr>${rs.map(row).join('')}`).join('');
   const t = rows.reduce((x, r) => ({ P: x.P + r.P, A: x.A + r.A, E: x.E + r.E, C: x.C + r.C }), { P: 0, A: 0, E: 0, C: 0 });
   return `<h4>${title} (${rows.length})</h4>
     ${rows.length ? `<div class="table-wrap"><table>
       <thead><tr><th>Name</th><th>Parish / Chapel</th><th>Role in ministry</th><th class="num">Present</th><th class="num">Absent</th><th class="num">Excuses</th><th class="num" title="Absences, where ${esc(excuseRuleText())}">Counted absences</th></tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${esc(r.s.name)}</td><td>${esc(parishName(r.s.parish))}</td><td>${esc(r.s.role)}</td><td class="num">${r.P}</td><td class="num">${r.A}</td><td class="num">${r.E}</td><td class="num"><b>${r.C}</b></td></tr>`).join('')}</tbody>
+      <tbody>${body}</tbody>
       <tfoot><tr><th colspan="3">Total</th><th class="num">${t.P}</th><th class="num">${t.A}</th><th class="num">${t.E}</th><th class="num">${t.C}</th></tr></tfoot>
     </table></div>` : '<p class="muted small">None.</p>'}`;
 }
@@ -1109,7 +1129,7 @@ function viewReports() {
       <div class="row">
         <input type="month" value="${m}" data-action="rep-month" aria-label="Month">
         <select data-action="rep-parish" aria-label="Parish">${parishOptions(ui.repParish, 'All parishes')}</select>
-        <select data-action="rep-sort" aria-label="Sort"><option value="name">Sort by name</option><option value="present" ${ui.repSort === 'present' ? 'selected' : ''}>Most present first</option></select>
+        <select data-action="rep-sort" aria-label="Sort"><option value="name">By rank, then name</option><option value="present" ${ui.repSort === 'present' ? 'selected' : ''}>Most present first</option></select>
         <button data-action="print">${icon('print')} Print</button>
         <button data-action="export-report">${icon('download')} CSV</button>
       </div>
@@ -1579,7 +1599,7 @@ document.addEventListener('click', async e => {
     case 'print-team-qr': {
       const en = currentEntry();
       const p = parishById(ui.schParish);
-      printQrCards(p.masses.flatMap(m => en.teams[m.id] || []), `${p.name} team QR cards`);
+      printQrCards(p.masses.flatMap(m => sortedIds(en.teams[m.id] || [])), `${p.name} team QR cards`);
       return;
     }
 

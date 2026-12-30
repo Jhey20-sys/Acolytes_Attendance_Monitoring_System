@@ -201,13 +201,19 @@ input[type=checkbox], input[type=radio] { height: auto; margin: 0 4px 0 0; accen
 .dot.submitted, .dot.approved, .dot.active { background: var(--ok); }
 .dot.rejected, .dot.inactive { background: var(--bad); }
 
+/* A rank heading (Elders, Seniors, Juniors) above its part of a list */
+.rank { margin: 20px 0 2px; color: var(--link); font-size: .875rem; }
+.rank:first-child { margin-top: 0; }
+.rank span, .rank-row span { margin-left: 4px; color: var(--muted-foreground); font-weight: 500; }
+.rank + .team { margin-top: 6px; }
+.rank-row th { padding-top: 14px; color: var(--link); font-size: .875rem; font-weight: 600; }
+
 /* ---------- Schedule ---------- */
 .mass-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 700; font-size: 1.0625rem; }
 .mass-title .time { color: var(--muted-foreground); font-weight: 500; font-size: .9375rem; }
 .team { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--border); }
 .team li { display: flex; align-items: center; gap: 2px; min-height: 36px; border-bottom: 1px solid var(--border); }
 .team .who { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.team .role { color: var(--muted-foreground); font-size: .8125rem; margin-right: 6px; }
 .team .off .who { color: var(--muted-foreground); text-decoration: line-through; }
 .team button, .move-pick { width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--muted-foreground); border-radius: var(--r-sm); }
 .team button:hover { background: var(--bad-bg); color: var(--bad); }

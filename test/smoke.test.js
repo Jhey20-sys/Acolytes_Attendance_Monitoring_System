@@ -154,7 +154,7 @@ describe('Smoke: admin and leader flow', () => {
     date = r.json.date;
     assert.equal(r.json.mass.parishName, 'Agusan');
     assert.equal(r.json.mass.name, 'First Mass');
-    assert.deepEqual(r.json.rows.filter(x => x.onTeam).map(x => x.name).sort(), ['Ana Lim', 'Ben Cruz', 'Carl Uy']);
+    assert.deepEqual(r.json.rows.filter(x => x.onTeam).map(x => x.name), ['Ana Lim', 'Ben Cruz', 'Carl Uy']); // Elders, Seniors, Juniors
   });
   it('scans a team member\'s QR card as Present', async () => {
     const r = await leader('POST', '/api/leader/scan', { code: codes['Ana Lim'], date });
